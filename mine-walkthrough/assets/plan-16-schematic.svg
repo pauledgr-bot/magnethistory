@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440">
+<title>No. 16 Level – schematic 1926 development</title>
+<desc>Interpreted plan showing the approximate shaft, 523-foot crosscut and the north and south drives documented in 1926. Alignment is not surveyed.</desc>
+<rect width="880" height="440" fill="#efeadb"/>
+<rect x="16" y="16" width="848" height="408" fill="none" stroke="#9c8c72"/>
+<g font-family="Georgia, serif" fill="#342f27">
+<text x="40" y="49" font-size="25">No. 16 Level — reconstructed schematic</text>
+<text x="40" y="73" font-size="14">1926 documented development · level RL approx. 545 ft · not a surveyed horizontal plan</text></g>
+<g fill="none" stroke="#bcb3a0" stroke-width=".8" opacity=".55"><path d="M40 90 V350"/><path d="M120 90 V350"/><path d="M200 90 V350"/><path d="M280 90 V350"/><path d="M360 90 V350"/><path d="M440 90 V350"/><path d="M520 90 V350"/><path d="M600 90 V350"/><path d="M680 90 V350"/><path d="M760 90 V350"/><path d="M840 90 V350"/><path d="M40 332 H840"/><path d="M40 252 H840"/><path d="M40 172 H840"/><path d="M40 92 H840"/></g>
+<g stroke="#745c3c" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M771.73,177.53 L137.41,242.51"/>
+<path d="M137.41,218.12 L137.41,264.45"/>
+</g><g stroke="#fbf8ee" stroke-width="3" fill="none" stroke-linecap="round">
+<path d="M771.73,177.53 L137.41,242.51"/><path d="M137.41,218.12 L137.41,264.45"/></g>
+<circle cx="771.73" cy="177.53" r="7" fill="#6b4c2c" stroke="#fff5dd" stroke-width="2"/>
+<circle cx="137.41" cy="242.51" r="4" fill="#6b4c2c"/>
+<g font-family="system-ui, sans-serif" fill="#342f27">
+<path d="M771.73 186.53 v36 h-52" fill="none" stroke="#6b4c2c"/>
+<text x="715.73" y="226.53" font-size="15" text-anchor="end" font-weight="600">Main shaft (inferred landing)</text>
+<text x="454.57" y="185.02" font-size="17" font-weight="600" text-anchor="middle">Crosscut 523 ft / 159.4 m</text>
+<text x="454.57" y="205.02" font-size="12" text-anchor="middle">Horizontal bearing estimated from Levels 14–15</text>
+<path d="M137.41 213.12 l-16 -20 h-55 M137.41 269.45 l-15 23 h-50" fill="none" stroke="#6b4c2c"/>
+<text x="47" y="187.12" font-size="13">N 20 ft</text><text x="47" y="310.45" font-size="13">S 18 ft</text>
+<text x="149.41" y="284.51" font-size="14">Lode intersection</text>
+<path d="M814 135 V99 M814 99 l-7 12 m7-12 l7 12" fill="none" stroke="#342f27" stroke-width="2"/><text x="814" y="93" font-weight="700" font-size="15" text-anchor="middle">N</text>
+<path d="M40 366 h80 m-80 -5 v10 m40 -10 v10 m40 -10 v10" fill="none" stroke="#342f27" stroke-width="2"/><text x="40" y="387" font-size="12">0</text><text x="78" y="387" font-size="12">10</text><text x="109" y="387" font-size="12">20 m</text>
+<text x="160" y="369" font-size="12">Northern and southern drive directions simplified; tunnel widths and shaft fittings illustrative.</text>
+<text x="160" y="389" font-size="12">Sources: Director of Mines 1926, p. 25; Glasson &amp; Cox 1968, M002G / M007G.</text>
+</g></svg>
