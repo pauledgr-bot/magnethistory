@@ -103,15 +103,24 @@ const select=document.createElement('select');select.setAttribute('aria-label','
 const exit=document.createElement('a');exit.href='https://magnethistory.com.au/#research';exit.textContent='← Back to website';exit.className='exitMine';
 const help=$('help');help.textContent='? Help & Controls';
 const hint=document.createElement('span');hint.textContent='Drag to look · Esc or Tab for controls';hint.className='navHint';
-nav.append(select,help,exit,hint);document.body.append(nav);
+const adits=document.createElement('button');adits.textContent='Adit research';adits.id='aditEvidence';nav.append(select,adits,help,exit,hint);document.body.append(nav);
 const key='magnet-walkthrough-v09-position';
 function save(){if(started&&!ride){try{localStorage.setItem(key,JSON.stringify({level:current,x:player.x,z:player.z,yaw:player.yaw,pitch:player.pitch,walked:player.walked}))}catch(e){}}}
 function release(){keys.clear();walking=false;dragging=false;if(document.pointerLockElement)document.exitPointerLock()}
  // Drag-to-look is the default: never trap the visitor's cursor.
 lock=function(){};
 exit.addEventListener('click',async e=>{e.preventDefault();save();release();try{if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}location.href=exit.href});
-function jump(i){if(ride||!started||historyOpen||!Number.isInteger(i)||!levels[i])return;release();paused=false;$('start').classList.add('hidden');$('cageDialog').classList.add('hidden');menu.classList.add('hidden');spawn(i,true);save();scene.focus()}
+function jump(i){if(ride||!started||historyOpen||!ap.classList.contains('hidden')||!Number.isInteger(i)||!levels[i])return;release();paused=false;$('start').classList.add('hidden');$('cageDialog').classList.add('hidden');menu.classList.add('hidden');spawn(i,true);save();scene.focus()}
 select.onchange=()=>{if(select.value!=='')jump(Number(select.value));select.value=''};
+const ap=document.createElement('div');ap.className='overlay hidden';ap.style.zIndex='25';
+ap.innerHTML=`<section class="dialog" style="max-width:710px;max-height:88vh;overflow:auto" role="dialog" aria-modal="true" aria-label="Adit evidence"><p class="eyebrow">Historical adit research · 2013 field survey</p><h2>Two historical entrances</h2><p><b style="color:#62e7c1">No. 4 Adit</b> — already represented by the original 1923 trace. Visit the historical entrance inside this walkthrough.</p><button id="aditJump" class="primary">Go to No. 4 portal</button><p><b style="color:#ffc16c">South Adit</b> — separate 1917 development, 253 m from No. 4 toward the south-southeast. Field survey records about 20 m of visible straight tunnel bearing 264°. No surveyed full plan or verified rise position available.</p><canvas id="aditSketch" width="600" height="190" style="width:100%;background:#17211f;border:1px solid #53635b;border-radius:5px"></canvas><p>1923 text: mineralisation at 1,247 ft (380 m) into the adit; 1926 section: No. 8 prospecting drive; 1968 M007G: connection via rise. South Adit is not a new level or a playable tunnel here. The <a href="/mine-3d.html" style="color:#e5ba76">3D mine viewer</a> shows the estimated straight alignment to the reported mineral intersection and a dotted speculative connecting rise. The rise alignment, grade and endpoints are not surveyed.</p><small>GPS elevations and historic mine RL do not reconcile. Neither is adopted as AHD. Existing levels and controls are unchanged. <a href="https://www.mrt.tas.gov.au/mrtdoc/dominfo/download/ASR2013_02/AS32013_02.pdf" target="_blank" style="color:#e5ba76">2013 survey pp. 87, 97</a>.</small><button id="aditClose" style="display:block;margin-top:14px">Close evidence</button></section>`;document.body.append(ap);
+let wasPaused=false;adits.onclick=()=>{if(ride||historyOpen||!ap.classList.contains('hidden')||!menu.classList.contains('hidden'))return;wasPaused=paused;paused=true;release();ap.classList.remove('hidden');const c=$('aditSketch'),x=c.getContext('2d');x.clearRect(0,0,600,190);x.font='14px system-ui';x.fillStyle='#dce5db';x.fillText('Observed South Adit entrance • plan detail, not complete route',18,24);x.strokeStyle='#5b6d63';x.setLineDash([4,7]);x.beginPath();x.moveTo(440,77);x.lineTo(270,95);x.stroke();x.setLineDash([]);x.strokeStyle='#ffc16c';x.lineWidth=5;x.beginPath();x.moveTo(440,77);x.lineTo(300,92);x.stroke();x.fillStyle='#ffc16c';x.beginPath();x.arc(440,77,7,0,Math.PI*2);x.fill();x.fillText('Portal',453,81);x.fillText('20 m observed',300,66);x.fillStyle='#a2b3a9';x.fillText('Full estimated alignment and rise: see 3D viewer',18,120);x.fillText('Reported bearing 264°  •  north ↑',18,166);$('aditClose').focus();};
+function closeAP(){ap.classList.add('hidden');paused=wasPaused;release();if(started&&!paused)scene.focus();} $('aditClose').onclick=closeAP;$('aditJump').onclick=()=>{closeAP();if(!started){$('enter').click()}jump(levels.findIndex(l=>l.level===4));};ap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeAP()}});
+
+const originalDrawMap=drawMap;
+drawMap=function(){originalDrawMap();if(!showMap||ride||levels[current].level!==4||!levels[current].entry)return;
+const [x,z]=xz(levels[current].entry),w=mapCanvas.width,h=mapCanvas.height,sc=Math.min(w,h)/60,px=w/2+(x-player.x)*sc,py=h/2+(z-player.z)*sc;
+mapCtx.save();mapCtx.fillStyle='#62e7c1';mapCtx.beginPath();mapCtx.arc(px,py,7,0,Math.PI*2);mapCtx.fill();mapCtx.font='bold 16px system-ui';mapCtx.fillText('No. 4 portal',px+9,py-9);mapCtx.restore();};
 const menu=document.createElement('div');menu.className='overlay hidden';menu.style.zIndex='15';menu.innerHTML='<section class="dialog" role="dialog" aria-label="Exploration paused"><h2>Exploration paused</h2><div style="display:grid;gap:10px"><button id="v8resume" class="primary">Resume exploration</button><button id="v8levels">Change level</button><button id="v8help">Help &amp; Controls</button><button id="v8exit">Return to website</button></div><div id="v8choices" class="levelbuttons hidden"></div></section>';document.body.append(menu);
 function pauseMenu(){if(!started||ride||historyOpen||paused)return;paused=true;release();menu.classList.remove('hidden');updateHUD();$('v8resume').focus()}
 function resume(){menu.classList.add('hidden');paused=false;release();updateHUD();scene.focus()}
@@ -119,7 +128,7 @@ $('v8resume').onclick=resume;$('v8exit').onclick=()=>exit.click();$('v8help').on
 $('v8levels').onclick=()=>$('v8choices').classList.toggle('hidden');
 levels.forEach((l,i)=>{let b=document.createElement('button');b.textContent='Level '+l.level;b.onclick=()=>jump(i);$('v8choices').append(b)});
 document.addEventListener('keydown',e=>{
- if(historyOpen)return;
+ if(historyOpen||!ap.classList.contains('hidden'))return;
  if(e.code==='Tab'){release();return}
  if(e.code==='Escape'&&!e.repeat){release();if(!menu.classList.contains('hidden')){e.preventDefault();e.stopImmediatePropagation();resume()}else if(started&&!paused&&!ride){e.preventDefault();e.stopImmediatePropagation();pauseMenu()}return}
  if(e.target.closest?.('button,select,a,input,summary')&&e.target!==scene){e.stopImmediatePropagation()}
@@ -129,6 +138,6 @@ let saved;try{saved=JSON.parse(localStorage.getItem(key))}catch(e){}
 if(saved&&Number.isInteger(saved.level)&&levels[saved.level]&&['x','z','yaw','pitch','walked'].every(k=>Number.isFinite(saved[k]))){const b=document.createElement('button');b.textContent='Continue previous visit — Level '+levels[saved.level].level;b.style.cssText='width:100%;margin-top:8px;white-space:normal';$('enter').after(b);b.onclick=()=>{$('enter').click();spawn(saved.level);Object.assign(player,{x:saved.x,z:saved.z,yaw:saved.yaw,pitch:saved.pitch,walked:saved.walked});updateHUD();drawMap();b.remove();save()};$('enter').addEventListener('click',()=>b.remove(),{once:true})}
 function layout(){document.documentElement.style.setProperty('--navHeight',nav.offsetHeight+'px');const top=document.querySelector('.top');document.documentElement.style.setProperty('--hudHeight',top.offsetHeight+'px')}
 new ResizeObserver(layout).observe(nav);new ResizeObserver(layout).observe(document.querySelector('.top'));layout();
-setInterval(()=>{select.disabled=!started||!!ride||historyOpen;help.disabled=!!ride||historyOpen;save()},250);window.addEventListener('pagehide',save);
+setInterval(()=>{select.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');help.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');save()},250);window.addEventListener('pagehide',save);
 })();
 </script></body></html>
