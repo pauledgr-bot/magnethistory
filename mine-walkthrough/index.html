@@ -93,13 +93,14 @@
 #mapbox .map-controls{display:flex;align-items:center;gap:4px;margin:0 0 6px;flex-wrap:nowrap}
 #mapbox .map-controls button{min-width:28px;min-height:27px;padding:4px 6px;font-size:11px;line-height:1.15;white-space:nowrap}
 #mapbox .map-controls button[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}
+#mapbox canvas.map-dragging{cursor:grabbing;user-select:none}
 #mapbox .map-controls button:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
 #mapbox canvas{width:auto;height:clamp(55px,calc(100dvh - var(--navHeight,60px) - var(--hudHeight,130px) - 207px),218px);max-width:100%;margin:auto}
 @media(max-width:680px){#mapbox{width:210px}#mapbox .map-controls button{padding:4px;min-width:25px}#mapbox canvas{height:clamp(55px,calc(100dvh - var(--navHeight,60px) - var(--hudHeight,130px) - 207px),174px)}}
 </style></head><body>
 <canvas id="scene" tabindex="0" aria-label="First-person 3D historical reconstruction of Magnet Mine"></canvas>
 <div id="hud"><div class="top"><div class="readout"><h1>Magnet Mine</h1><p style="color:#ebc88d">Historical reconstruction</p><strong id="levelName">No. 8 Level</strong><p id="levelInfo">1924–25 plans · local mine grid</p><p id="walked">Walked 0 m</p><p id="sourcePlan" style="font-size:11px;opacity:.85"></p><p id="activity" style="font-size:12px;color:#e5ba76;margin-top:3px"></p></div><div class="topactions"><button id="historyToggle" title="Open the historical exhibits">History <span aria-hidden="true">· H</span></button><button id="mapToggle">Map <span aria-hidden="true">M</span></button><button id="lampToggle">Lamp <span aria-hidden="true">L</span></button><button id="soundToggle">Sound on</button><button id="minersToggle" aria-pressed="true" title="Show or hide reconstructed miners">Miners on</button><button id="qualityToggle" title="Switch graphics resolution">Quality high</button><button id="full">Full screen</button><button id="help">Controls</button></div></div>
-<div class="mapbox panel" id="mapbox"><div class="title"><span id="mapTitle">No. 8 plan</span><span>North ↑</span></div><div class="map-controls" role="group" aria-label="Minimap zoom controls"><button type="button" id="mapZoomOut" aria-label="Zoom map out" title="Zoom out">−</button><button type="button" id="mapZoomIn" aria-label="Zoom map in" title="Zoom in">+</button><button type="button" id="mapFit" aria-pressed="false" title="Show the entire mapped level">Fit level</button><button type="button" id="mapCentre" title="Centre the map on your position">Centre</button></div><canvas id="map" width="480" height="436" aria-label="North-up level map showing your position and heading"></canvas></div><span class="crosshair" aria-hidden="true"></span>
+<div class="mapbox panel" id="mapbox"><div class="title"><span id="mapTitle">No. 8 plan</span><span>North ↑</span></div><div class="map-controls" role="group" aria-label="Minimap zoom controls"><button type="button" id="mapZoomOut" aria-label="Zoom map out" title="Zoom out">−</button><button type="button" id="mapZoomIn" aria-label="Zoom map in" title="Zoom in">+</button><button type="button" id="mapFit" aria-pressed="false" title="Show the entire mapped level">Fit level</button><button type="button" id="mapCentre" title="Centre the map on your position">Centre</button></div><canvas id="map" width="480" height="436" aria-label="North-up level map showing your position and heading. Right-click and drag to pan." title="Right-click and drag to pan; scroll to zoom; Centre to return to your position"></canvas></div><span class="crosshair" aria-hidden="true"></span>
 <div id="prompt" class="prompt"><b>E</b> Enter cage</div>
 <button id="historyPrompt" class="prompt hidden"><b>E</b> Learn about the working face</button>
 <div id="cageinfo" class="cageinfo hidden"><strong id="travelHeading">Cage descending</strong><div class="bar"><i id="progress"></i></div><span id="travelText"></span><div id="ridePhase" style="color:var(--brass);font-size:12px;margin-top:5px" aria-live="polite"></div></div>
@@ -127,7 +128,7 @@
 <dt>View working face</dt><dd>Visit the drill station on your current level</dd>
 <dt>Miners</dt><dd>Show or hide the reconstructed figures</dd>
 <dt><kbd>H</kbd> History</dt><dd>Original plans, photographs, newspaper reports and mine records</dd>
-<dt><kbd>L</kbd> Lamp / <kbd>M</kbd> Map</dt><dd>Toggle lamp and map</dd>
+<dt><kbd>L</kbd> Lamp / <kbd>M</kbd> Map</dt><dd>Toggle lamp and map. Right-click and drag the map to pan; scroll to zoom.</dd>
 <dt>Back to website</dt><dd>Leave the walkthrough using the navigation bar</dd>
 </dl></div>
 </div>
@@ -182,10 +183,11 @@ let wasPaused=false;adits.onclick=()=>{if(ride||historyOpen||!ap.classList.conta
 function closeAP(){ap.classList.add('hidden');paused=wasPaused;release();if(started&&!paused)scene.focus();} $('aditClose').onclick=closeAP;$('aditJump').onclick=()=>{closeAP();if(!started){$('enter').click()}jump(levels.findIndex(l=>l.level===4));};ap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeAP()}});
 
 // BEGIN zoomable minimap (presentation only; geometry and navigation unchanged).
-const mapView={fit:false,span:60};
+const mapView={fit:false,span:60,pan:null};
+let mapDrag=null;
 function mapProjection(geom,level,pos,w,h,view){
  const short=Math.min(w,h);
- if(!view.fit)return {x:pos.x,z:pos.z,sc:short/view.span,cx:w/2,cy:h/2};
+ if(!view.fit){const p=view.pan&&view.pan.level===level.level?view.pan:pos;return {x:p.x,z:p.z,sc:short/view.span,cx:w/2,cy:h/2}}
  const points=[geom.landing,[pos.x,pos.z],...geom.seg.flat(),...geom.drills.map(d=>[d.x,d.z])];
  if(level.level===4&&level.entry)points.push(xz(level.entry));
  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
@@ -207,6 +209,8 @@ function zoomMap(factor){
 drawMap=function(){
  if(!showMap||ride||!g)return;
  const ctx=mapCtx,w=mapCanvas.width,h=mapCanvas.height,level=levels[current];
+ if(mapView.pan&&mapView.pan.level!==level.level){mapView.pan=null;mapView.span=60}
+ if(mapDrag&&mapDrag.level!==level.level)stopMapDrag();
  const {x,z,sc,cx,cy}=mapProjection(g,level,player,w,h,mapView);
  const proj=p=>[cx+(p[0]-x)*sc,cy+(p[1]-z)*sc];
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#101615';ctx.fillRect(0,0,w,h);
@@ -229,6 +233,7 @@ drawMap=function(){
  if(level.level===4&&level.entry){const p=proj(xz(level.entry));ctx.fillStyle='#62e7c1';ctx.beginPath();ctx.arc(p[0],p[1],7,0,TAU);ctx.fill();label('No. 4 portal',p,'bold 16px system-ui','#62e7c1')}
  const here=proj([player.x,player.z]);
  ctx.save();ctx.translate(...here);ctx.rotate(player.yaw);ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(-8,9);ctx.lineTo(0,5);ctx.lineTo(8,9);ctx.closePath();ctx.fill();ctx.restore();
+ if(here[0]<0||here[0]>w||here[1]<0||here[1]>h){ctx.font='16px system-ui';ctx.fillStyle='#101615e8';ctx.fillRect(6,6,202,26);ctx.fillStyle='#fff6dc';ctx.fillText('You are off map · Centre',13,24)}
  // Scale bar: a legible 1/2/5 × 10^n distance, proportional to the current map scale.
  const metres=mapNiceDistance(w*.27/sc),bar=metres*sc,caption=metres>=1000?(metres/1000)+' km':metres+' m';
  ctx.font='18px system-ui';ctx.fillStyle='#101615e8';ctx.fillRect(6,h-46,Math.max(bar,ctx.measureText(caption).width)+18,42);
@@ -243,16 +248,54 @@ mapPanel.addEventListener('focusin',release);
 mapPanel.addEventListener('wheel',e=>{
  if(!showMap||ride||!started)return;
  e.preventDefault();e.stopPropagation();release();
- if(e.deltaY)zoomMap(e.deltaY<0?1/1.25:1.25);
+ stopMapDrag();if(e.deltaY)zoomMap(e.deltaY<0?1/1.25:1.25);
 },{passive:false});
+// Right-button drag affects only the minimap, never the 3D camera.
+// Use canvas coordinates, so panning also works when the HUD is resized.
+function stopMapDrag(){
+ const d=mapDrag;if(!d)return;mapDrag=null;mapCanvas.classList.remove('map-dragging');
+ try{if(mapCanvas.hasPointerCapture(d.id))mapCanvas.releasePointerCapture(d.id)}catch(e){}
+}
+mapCanvas.addEventListener('pointerdown',e=>{
+ if(e.button!==2||!started||paused||ride||!showMap||!g)return;
+ e.preventDefault();e.stopPropagation();release();stopMapDrag();
+ const w=mapCanvas.width,h=mapCanvas.height,v=mapProjection(g,levels[current],player,w,h,mapView);
+ mapDrag={id:e.pointerId,level:levels[current].level,lastX:e.clientX,lastY:e.clientY,
+  x:v.x+(w/2-v.cx)/v.sc,z:v.z+(h/2-v.cy)/v.sc,sc:v.sc,moved:false};
+ try{mapCanvas.setPointerCapture(e.pointerId)}catch(e){}
+ mapCanvas.classList.add('map-dragging');
+});
+mapCanvas.addEventListener('pointermove',e=>{
+ const d=mapDrag;if(!d||e.pointerId!==d.id)return;
+ if(!(e.buttons&2)||paused||ride||!showMap||levels[current].level!==d.level){stopMapDrag();return}
+ e.preventDefault();e.stopPropagation();
+ const r=mapCanvas.getBoundingClientRect();if(!r.width||!r.height)return;
+ const dx=(e.clientX-d.lastX)*mapCanvas.width/r.width,dy=(e.clientY-d.lastY)*mapCanvas.height/r.height;
+ if(!dx&&!dy)return;
+ d.lastX=e.clientX;d.lastY=e.clientY;
+ // Keep the current scale and move the plan in the direction of the drag.
+ d.x-=dx/d.sc;d.z-=dy/d.sc;d.moved=true;
+ mapView.fit=false;mapView.span=Math.min(mapCanvas.width,mapCanvas.height)/d.sc;
+ mapView.pan={level:d.level,x:d.x,z:d.z};drawMap();
+});
+function endMapDrag(e){
+ if(!mapDrag||e.pointerId!==mapDrag.id)return;
+ e.stopPropagation();stopMapDrag();if(started&&!paused&&!ride)scene.focus();
+}
+mapCanvas.addEventListener('pointerup',endMapDrag);
+mapCanvas.addEventListener('pointercancel',endMapDrag);
+mapCanvas.addEventListener('lostpointercapture',endMapDrag);
+window.addEventListener('pointerup',endMapDrag);
+window.addEventListener('blur',stopMapDrag);
+mapPanel.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation()});
 function mapAction(id,action){$(id).addEventListener('click',e=>{
  if(!showMap||ride||!started)return;
- release();action();if(e.detail>0&&!paused)scene.focus();
+ release();stopMapDrag();action();if(e.detail>0&&!paused)scene.focus();
 })}
 mapAction('mapZoomIn',()=>zoomMap(1/1.5));
 mapAction('mapZoomOut',()=>zoomMap(1.5));
-mapAction('mapFit',()=>{mapView.fit=true;drawMap()});
-mapAction('mapCentre',()=>{mapView.fit=false;drawMap()});
+mapAction('mapFit',()=>{mapView.pan=null;mapView.fit=true;drawMap()});
+mapAction('mapCentre',()=>{mapView.pan=null;mapView.fit=false;drawMap()});
 // END zoomable minimap.
 
 const menu=document.createElement('div');menu.className='overlay hidden';menu.style.zIndex='15';menu.innerHTML='<section class="dialog" role="dialog" aria-label="Exploration paused"><h2>Exploration paused</h2><div style="display:grid;gap:10px"><button id="v8resume" class="primary">Resume exploration</button><button id="v8levels">Change level</button><button id="v8help">Help &amp; Controls</button><button id="v8exit">Return to website</button></div><div id="v8choices" class="levelbuttons hidden"></div></section>';document.body.append(menu);
