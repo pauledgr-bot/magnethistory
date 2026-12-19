@@ -87,10 +87,19 @@
 .archive{height:min(790px,calc(100dvh - var(--navHeight,60px) - 44px))}
 .cageinfo{top:calc(var(--navHeight,60px) + 10px)}
 @media(max-width:680px){#visitorNav{padding:6px;gap:5px}#visitorNav select,#visitorNav a,#visitorNav button{font-size:12px;padding:7px;min-height:36px}.navHint{width:100%}.topactions{max-width:50%}.archive{height:calc(100dvh - var(--navHeight,60px) - 16px)}}
+
+/* Minimap controls stay inside the existing HUD panel. */
+#mapbox{width:262px;max-width:calc(100vw - 20px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+#mapbox .map-controls{display:flex;align-items:center;gap:4px;margin:0 0 6px;flex-wrap:nowrap}
+#mapbox .map-controls button{min-width:28px;min-height:27px;padding:4px 6px;font-size:11px;line-height:1.15;white-space:nowrap}
+#mapbox .map-controls button[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}
+#mapbox .map-controls button:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+#mapbox canvas{width:auto;height:clamp(55px,calc(100dvh - var(--navHeight,60px) - var(--hudHeight,130px) - 207px),218px);max-width:100%;margin:auto}
+@media(max-width:680px){#mapbox{width:210px}#mapbox .map-controls button{padding:4px;min-width:25px}#mapbox canvas{height:clamp(55px,calc(100dvh - var(--navHeight,60px) - var(--hudHeight,130px) - 207px),174px)}}
 </style></head><body>
 <canvas id="scene" tabindex="0" aria-label="First-person 3D historical reconstruction of Magnet Mine"></canvas>
 <div id="hud"><div class="top"><div class="readout"><h1>Magnet Mine</h1><p style="color:#ebc88d">Historical reconstruction</p><strong id="levelName">No. 8 Level</strong><p id="levelInfo">1924–25 plans · local mine grid</p><p id="walked">Walked 0 m</p><p id="sourcePlan" style="font-size:11px;opacity:.85"></p><p id="activity" style="font-size:12px;color:#e5ba76;margin-top:3px"></p></div><div class="topactions"><button id="historyToggle" title="Open the historical exhibits">History <span aria-hidden="true">· H</span></button><button id="mapToggle">Map <span aria-hidden="true">M</span></button><button id="lampToggle">Lamp <span aria-hidden="true">L</span></button><button id="soundToggle">Sound on</button><button id="minersToggle" aria-pressed="true" title="Show or hide reconstructed miners">Miners on</button><button id="qualityToggle" title="Switch graphics resolution">Quality high</button><button id="full">Full screen</button><button id="help">Controls</button></div></div>
-<div class="mapbox panel" id="mapbox"><div class="title"><span id="mapTitle">No. 8 plan</span><span>North ↑</span></div><canvas id="map" width="480" height="436"></canvas></div><span class="crosshair" aria-hidden="true"></span>
+<div class="mapbox panel" id="mapbox"><div class="title"><span id="mapTitle">No. 8 plan</span><span>North ↑</span></div><div class="map-controls" role="group" aria-label="Minimap zoom controls"><button type="button" id="mapZoomOut" aria-label="Zoom map out" title="Zoom out">−</button><button type="button" id="mapZoomIn" aria-label="Zoom map in" title="Zoom in">+</button><button type="button" id="mapFit" aria-pressed="false" title="Show the entire mapped level">Fit level</button><button type="button" id="mapCentre" title="Centre the map on your position">Centre</button></div><canvas id="map" width="480" height="436" aria-label="North-up level map showing your position and heading"></canvas></div><span class="crosshair" aria-hidden="true"></span>
 <div id="prompt" class="prompt"><b>E</b> Enter cage</div>
 <button id="historyPrompt" class="prompt hidden"><b>E</b> Learn about the working face</button>
 <div id="cageinfo" class="cageinfo hidden"><strong id="travelHeading">Cage descending</strong><div class="bar"><i id="progress"></i></div><span id="travelText"></span><div id="ridePhase" style="color:var(--brass);font-size:12px;margin-top:5px" aria-live="polite"></div></div>
@@ -172,10 +181,80 @@ ap.innerHTML=`<section class="dialog" style="max-width:710px;max-height:88vh;ove
 let wasPaused=false;adits.onclick=()=>{if(ride||historyOpen||!ap.classList.contains('hidden')||!menu.classList.contains('hidden'))return;wasPaused=paused;paused=true;release();ap.classList.remove('hidden');const c=$('aditSketch'),x=c.getContext('2d');x.clearRect(0,0,600,190);x.font='14px system-ui';x.fillStyle='#dce5db';x.fillText('Observed South Adit entrance • plan detail, not complete route',18,24);x.strokeStyle='#5b6d63';x.setLineDash([4,7]);x.beginPath();x.moveTo(440,77);x.lineTo(270,95);x.stroke();x.setLineDash([]);x.strokeStyle='#ffc16c';x.lineWidth=5;x.beginPath();x.moveTo(440,77);x.lineTo(300,92);x.stroke();x.fillStyle='#ffc16c';x.beginPath();x.arc(440,77,7,0,Math.PI*2);x.fill();x.fillText('Portal',453,81);x.fillText('20 m observed',300,66);x.fillStyle='#a2b3a9';x.fillText('Full estimated alignment and rise: see 3D viewer',18,120);x.fillText('Reported bearing 264°  •  north ↑',18,166);$('aditClose').focus();};
 function closeAP(){ap.classList.add('hidden');paused=wasPaused;release();if(started&&!paused)scene.focus();} $('aditClose').onclick=closeAP;$('aditJump').onclick=()=>{closeAP();if(!started){$('enter').click()}jump(levels.findIndex(l=>l.level===4));};ap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeAP()}});
 
-const originalDrawMap=drawMap;
-drawMap=function(){originalDrawMap();if(!showMap||ride||levels[current].level!==4||!levels[current].entry)return;
-const [x,z]=xz(levels[current].entry),w=mapCanvas.width,h=mapCanvas.height,sc=Math.min(w,h)/60,px=w/2+(x-player.x)*sc,py=h/2+(z-player.z)*sc;
-mapCtx.save();mapCtx.fillStyle='#62e7c1';mapCtx.beginPath();mapCtx.arc(px,py,7,0,Math.PI*2);mapCtx.fill();mapCtx.font='bold 16px system-ui';mapCtx.fillText('No. 4 portal',px+9,py-9);mapCtx.restore();};
+// BEGIN zoomable minimap (presentation only; geometry and navigation unchanged).
+const mapView={fit:false,span:60};
+function mapProjection(geom,level,pos,w,h,view){
+ const short=Math.min(w,h);
+ if(!view.fit)return {x:pos.x,z:pos.z,sc:short/view.span,cx:w/2,cy:h/2};
+ const points=[geom.landing,[pos.x,pos.z],...geom.seg.flat(),...geom.drills.map(d=>[d.x,d.z])];
+ if(level.level===4&&level.entry)points.push(xz(level.entry));
+ let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+ for(const [x,z] of points){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z)}
+ // Keep route endpoints, portal, landing and player inside margins. Leave space below for scale.
+ const sc=Math.min((w-100)/Math.max(15,maxX-minX+4),(h-108)/Math.max(15,maxZ-minZ+4));
+ return {x:(minX+maxX)/2,z:(minZ+maxZ)/2,sc,cx:w/2,cy:(h-24)/2};
+}
+function mapNiceDistance(target){
+ const power=10**Math.floor(Math.log10(target)),ratio=target/power;
+ return (ratio>=5?5:ratio>=2?2:1)*power;
+}
+function zoomMap(factor){
+ if(!showMap||ride||!g)return;
+ const v=mapProjection(g,levels[current],player,mapCanvas.width,mapCanvas.height,mapView);
+ mapView.span=clamp(Math.min(mapCanvas.width,mapCanvas.height)/v.sc*factor,15,1200);
+ mapView.fit=false;drawMap();
+}
+drawMap=function(){
+ if(!showMap||ride||!g)return;
+ const ctx=mapCtx,w=mapCanvas.width,h=mapCanvas.height,level=levels[current];
+ const {x,z,sc,cx,cy}=mapProjection(g,level,player,w,h,mapView);
+ const proj=p=>[cx+(p[0]-x)*sc,cy+(p[1]-z)*sc];
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#101615';ctx.fillRect(0,0,w,h);
+ // North always remains at the top. Grid interval adapts to the visible extent.
+ const step=mapNiceDistance(60/sc);
+ ctx.strokeStyle='#25302a';ctx.lineWidth=1;
+ const left=x-cx/sc,right=x+(w-cx)/sc,top=z-cy/sc,bottom=z+(h-cy)/sc;
+ for(let n=Math.ceil(left/step)*step;n<=right;n+=step){const px=proj([n,z])[0];ctx.beginPath();ctx.moveTo(px,0);ctx.lineTo(px,h);ctx.stroke()}
+ for(let n=Math.ceil(top/step)*step;n<=bottom;n+=step){const py=proj([x,n])[1];ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(w,py);ctx.stroke()}
+ ctx.strokeStyle=level.colour;ctx.lineWidth=3.4;ctx.lineCap='round';
+ for(const [a,b] of g.seg){ctx.beginPath();ctx.moveTo(...proj(a));ctx.lineTo(...proj(b));ctx.stroke()}
+ function label(text,p,font,colour){
+  ctx.font=font;ctx.fillStyle=colour;
+  const tw=ctx.measureText(text).width;
+  let tx=p[0]+9;if(tx+tw>w-4)tx=p[0]-9-tw;
+  ctx.fillText(text,tx,p[1]-9);
+ }
+ const l=proj(g.landing);ctx.fillStyle='#e5ba76';ctx.fillRect(l[0]-6,l[1]-6,12,12);label(level.noCage?'Start':'Cage',l,'21px system-ui','#e5ba76');
+ for(const d of g.drills){const p=proj([d.x,d.z]);ctx.fillStyle='#d0a66d';ctx.beginPath();ctx.arc(p[0],p[1],5,0,TAU);ctx.fill();label('Drill*',p,'15px system-ui','#d0a66d')}
+ if(level.level===4&&level.entry){const p=proj(xz(level.entry));ctx.fillStyle='#62e7c1';ctx.beginPath();ctx.arc(p[0],p[1],7,0,TAU);ctx.fill();label('No. 4 portal',p,'bold 16px system-ui','#62e7c1')}
+ const here=proj([player.x,player.z]);
+ ctx.save();ctx.translate(...here);ctx.rotate(player.yaw);ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(-8,9);ctx.lineTo(0,5);ctx.lineTo(8,9);ctx.closePath();ctx.fill();ctx.restore();
+ // Scale bar: a legible 1/2/5 × 10^n distance, proportional to the current map scale.
+ const metres=mapNiceDistance(w*.27/sc),bar=metres*sc,caption=metres>=1000?(metres/1000)+' km':metres+' m';
+ ctx.font='18px system-ui';ctx.fillStyle='#101615e8';ctx.fillRect(6,h-46,Math.max(bar,ctx.measureText(caption).width)+18,42);
+ ctx.fillStyle='#d0d8cc';ctx.fillText(caption,13,h-11);ctx.strokeStyle='#d0d8cc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(13,h-38);ctx.lineTo(13,h-31);ctx.lineTo(13+bar,h-31);ctx.lineTo(13+bar,h-38);ctx.stroke();
+ $('mapFit').setAttribute('aria-pressed',String(mapView.fit));
+ $('mapZoomIn').disabled=!mapView.fit&&mapView.span<=15;
+ $('mapZoomOut').disabled=!mapView.fit&&mapView.span>=1200;
+};
+const mapPanel=$('mapbox');
+mapPanel.addEventListener('pointerdown',e=>{release();e.stopPropagation()});
+mapPanel.addEventListener('focusin',release);
+mapPanel.addEventListener('wheel',e=>{
+ if(!showMap||ride||!started)return;
+ e.preventDefault();e.stopPropagation();release();
+ if(e.deltaY)zoomMap(e.deltaY<0?1/1.25:1.25);
+},{passive:false});
+function mapAction(id,action){$(id).addEventListener('click',e=>{
+ if(!showMap||ride||!started)return;
+ release();action();if(e.detail>0&&!paused)scene.focus();
+})}
+mapAction('mapZoomIn',()=>zoomMap(1/1.5));
+mapAction('mapZoomOut',()=>zoomMap(1.5));
+mapAction('mapFit',()=>{mapView.fit=true;drawMap()});
+mapAction('mapCentre',()=>{mapView.fit=false;drawMap()});
+// END zoomable minimap.
+
 const menu=document.createElement('div');menu.className='overlay hidden';menu.style.zIndex='15';menu.innerHTML='<section class="dialog" role="dialog" aria-label="Exploration paused"><h2>Exploration paused</h2><div style="display:grid;gap:10px"><button id="v8resume" class="primary">Resume exploration</button><button id="v8levels">Change level</button><button id="v8help">Help &amp; Controls</button><button id="v8exit">Return to website</button></div><div id="v8choices" class="levelbuttons hidden"></div></section>';document.body.append(menu);
 function pauseMenu(){if(!started||ride||historyOpen||paused)return;paused=true;release();menu.classList.remove('hidden');updateHUD();$('v8resume').focus()}
 function resume(){menu.classList.add('hidden');paused=false;release();updateHUD();scene.focus()}
