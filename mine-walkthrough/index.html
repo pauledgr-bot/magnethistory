@@ -230,7 +230,7 @@ drawMap=function(){
  }
  const l=proj(g.landing);ctx.fillStyle='#e5ba76';ctx.fillRect(l[0]-6,l[1]-6,12,12);label(level.noCage?'Start':'Cage',l,'21px system-ui','#e5ba76');
  for(const d of g.drills){const p=proj([d.x,d.z]);ctx.fillStyle='#d0a66d';ctx.beginPath();ctx.arc(p[0],p[1],5,0,TAU);ctx.fill();label('Drill*',p,'15px system-ui','#d0a66d')}
- if(level.level===4&&level.entry){const p=proj(xz(level.entry));ctx.fillStyle='#62e7c1';ctx.beginPath();ctx.arc(p[0],p[1],7,0,TAU);ctx.fill();label('No. 4 portal',p,'bold 16px system-ui','#62e7c1')}
+ if(level.level===4&&level.entry){const p=proj(xz(level.entry));ctx.fillStyle='#62e7c1';ctx.beginPath();ctx.arc(p[0],p[1],7,0,TAU);ctx.fill();label('No. 4 Adit entrance',p,'bold 16px system-ui','#62e7c1')}
  const here=proj([player.x,player.z]);
  ctx.save();ctx.translate(...here);ctx.rotate(player.yaw);ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(-8,9);ctx.lineTo(0,5);ctx.lineTo(8,9);ctx.closePath();ctx.fill();ctx.restore();
  if(here[0]<0||here[0]>w||here[1]<0||here[1]>h){ctx.font='16px system-ui';ctx.fillStyle='#101615e8';ctx.fillRect(6,6,202,26);ctx.fillStyle='#fff6dc';ctx.fillText('You are off map · Centre',13,24)}
