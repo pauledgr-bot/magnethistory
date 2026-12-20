@@ -303,7 +303,7 @@ function endMapDrag(e){
 }
 // Minimap travel is limited to the currently displayed level and its mapped
 // passage centrelines, including explicitly modelled stope approaches/chambers.
-function mapTravelPoint(geom,x,z,tolerance){
+function mapTravelPoint(geom,x,z,tolerance,from){
  const paths=[...geom.seg.map(([a,b])=>[a,b,WIDTH]),...stopeCaps(geom)];
  const candidates=[];
  for(const [a,b,r] of paths){
@@ -329,7 +329,16 @@ function mapTravelPoint(geom,x,z,tolerance){
    const look=sign=>{let clear=0;for(const d of [.5,1,1.5,2,2.5,3]){
     if(!inside(geom,px+sign*d*vx,pz+sign*d*vz,PLAYER+.05))break;clear=d;
    }return clear;};
-   const f=look(1),b=look(-1),sign=f===b?(len-at>=at?1:-1):(f>b?1:-1);
+   // Face along the passage in the direction of travel, not back toward
+   // the longer open stretch. A stationary or nearly sideways click
+   // uses the existing heading; clearance is only the final fallback.
+   const moved=from?Math.hypot(px-from.x,pz-from.z):0;
+   const along=moved>.3?((px-from.x)*vx+(pz-from.z)*vz)/moved:0;
+   const facing=from?Math.sin(from.yaw)*vx-Math.cos(from.yaw)*vz:0;
+   let sign;
+   if(Math.abs(along)>.15)sign=along>0?1:-1;
+   else if(Math.abs(facing)>.15)sign=facing>0?1:-1;
+   else{const f=look(1),b=look(-1);sign=f===b?(len-at>=at?1:-1):(f>b?1:-1);}
    return {x:px,z:pz,yaw:Math.atan2(sign*vx,-sign*vz)};
   }
  }
@@ -355,7 +364,7 @@ mapCanvas.addEventListener('dblclick',e=>{
     !ap.classList.contains('hidden')||!menu.classList.contains('hidden'))return;
  const w=mapCanvas.width,h=mapCanvas.height,v=mapProjection(g,levels[current],player,w,h,mapView);
  const p=mapWorldPoint(v,w,h,mapCanvas.getBoundingClientRect(),e.clientX,e.clientY);
- const target=p&&mapTravelPoint(g,p.x,p.z,p.tolerance);
+ const target=p&&mapTravelPoint(g,p.x,p.z,p.tolerance,player);
  if(!target){mapTravelFeedback('Choose a mapped passage or stope.');return}
  release();resetSteps();headBob=0;
  Object.assign(player,target,{pitch:0});
