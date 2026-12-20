@@ -114,7 +114,6 @@
 <p class="welcome-intro">Step inside Magnet Mine and explore 16 underground levels reconstructed from historical mining plans dating from 1923 to 1930. <strong>Over four miles (6.46 km) of underground workings</strong> are represented in the reconstruction, including the South Adit, main shaft and estimated sections. Hear approaching miners, experience the sounds of underground drilling and ride the mine cage between levels.</p>
 <p class="welcome-start"><strong>Getting started:</strong> Your journey begins just inside the No. 4 Adit. The cage starts at No. 4; use Go to level for Nos. 1–3.</p>
 <p class="welcome-tip"><strong>Survey update:</strong> No. 15 now includes the measured crosscut extension and two groups of interconnected passages from MRT 762B.</p><button id="enter" class="primary">Enter No. 4 adit</button>
-<button id="enterStope" class="primary" style="margin-top:9px;background:#e5ba76;color:#251b12">Explore No. 13 stope</button>
 <p class="welcome-tip"><strong>Explore six representative stopes:</strong> use the Visit stope menu to visit Nos. 13–16. MRT 040_030 (31 March 1933) documents seven groups; the No. 16 back lode cannot yet be registered independently. Chamber widths, heights, positions, timber stulls and the short No. 13 approach are illustrative, not surveyed cavities. Look upwards as you enter a chamber.</p>
 <p class="welcome-tip"><strong>Timbering:</strong> Nye (1923), GSB 33, printed p. 21, records eucalypt, celery-top pine, leatherwood and sassafras as mine timber in the Waratah district. Stull placement in this reconstruction is representative only.</p>
 
@@ -136,6 +135,7 @@
 <dt>Miners</dt><dd>Show or hide the reconstructed figures</dd>
 <dt><kbd>H</kbd> History</dt><dd>Original plans, photographs, newspaper reports and mine records</dd>
 <dt><kbd>L</kbd> Lamp / <kbd>M</kbd> Map</dt><dd>Toggle lamp and map. Double-click a passage on the map to travel there. Right-click and drag the map to pan; scroll to zoom.</dd>
+<dt>Main menu</dt><dd>Return to the opening screen; your current position is saved</dd>
 <dt>Back to website</dt><dd>Leave the walkthrough using the navigation bar</dd>
 </dl></div>
 </div>
@@ -178,7 +178,7 @@ const select=document.createElement('select');select.setAttribute('aria-label','
 const exit=document.createElement('a');exit.href='https://magnethistory.com.au/#research';exit.textContent='← Back to website';exit.className='exitMine';
 const help=$('help');help.textContent='? Help & Controls';
 const hint=document.createElement('span');hint.textContent='Drag to look · Esc or Tab for controls';hint.className='navHint';
-const adits=document.createElement('button');adits.textContent='Adit research';adits.id='aditEvidence';nav.append(select,adits,help,exit,hint);document.body.append(nav);
+const adits=document.createElement('button');adits.textContent='Adit research';adits.id='aditEvidence';const mainMenu=document.createElement('button');mainMenu.id='mainMenu';mainMenu.type='button';mainMenu.textContent='Main menu';mainMenu.title='Return to the opening screen and save your current position';mainMenu.disabled=true;nav.append(select,adits,help,mainMenu,exit,hint);document.body.append(nav);
 const key='magnet-walkthrough-v09-position';
 function save(){if(started&&!ride){try{localStorage.setItem(key,JSON.stringify({level:current,x:player.x,z:player.z,yaw:player.yaw,pitch:player.pitch,walked:player.walked}))}catch(e){}}}
 function release(){keys.clear();walking=false;dragging=false;if(document.pointerLockElement)document.exitPointerLock()}
@@ -189,7 +189,7 @@ function jump(i){if(ride||!started||historyOpen||!ap.classList.contains('hidden'
 select.onchange=()=>{if(select.value!=='')jump(Number(select.value));select.value=''};
 const stopeButton=document.createElement('select');stopeButton.id='stopeVisit';stopeButton.style.maxWidth='230px';stopeButton.setAttribute('aria-label','Visit a stope');stopeButton.innerHTML='<option value="">Visit stope</option>'+stopeExperiments.map(s=>'<option value="'+s.id+'">'+s.name+' · '+stopeHeightLabel(s)+'</option>').join('');nav.insertBefore(stopeButton,help);
 function deliberateStopeVisit(id='S13N'){if(ride||historyOpen||!ap.classList.contains('hidden'))return;release();if(!started)$('enter').click();$('start').classList.add('hidden');menu.classList.add('hidden');$('cageDialog').classList.add('hidden');visitStope(id);save()}
-$('enterStope').onclick=()=>deliberateStopeVisit();stopeButton.onchange=()=>{if(stopeButton.value)deliberateStopeVisit(stopeButton.value);stopeButton.value=''};
+stopeButton.onchange=()=>{if(stopeButton.value)deliberateStopeVisit(stopeButton.value);stopeButton.value=''};
 const stopeNotice=document.createElement('div');stopeNotice.id='stopeNotice';stopeNotice.style.cssText='position:absolute;bottom:83px;left:50%;transform:translateX(-50%);max-width:min(90vw,600px);background:#171b19ec;border:1px solid #b78846;padding:9px 14px;color:#f1d59f;font:13px system-ui;text-align:center;pointer-events:none;z-index:11;display:none';stopeNotice.textContent='No. 13 north stope · estimated approach and illustrative chamber · MRT 040_030 (1933) · look up';document.body.append(stopeNotice);
 
 const ap=document.createElement('div');ap.className='overlay hidden';ap.style.zIndex='25';
@@ -378,9 +378,11 @@ mapAction('mapFit',()=>{mapView.pan=null;mapView.fit=true;drawMap()});
 mapAction('mapCentre',()=>{mapView.pan=null;mapView.fit=false;drawMap()});
 // END zoomable minimap.
 
-const menu=document.createElement('div');menu.className='overlay hidden';menu.style.zIndex='15';menu.innerHTML='<section class="dialog" role="dialog" aria-label="Exploration paused"><h2>Exploration paused</h2><div style="display:grid;gap:10px"><button id="v8resume" class="primary">Resume exploration</button><button id="v8levels">Change level</button><button id="v8help">Help &amp; Controls</button><button id="v8exit">Return to website</button></div><div id="v8choices" class="levelbuttons hidden"></div></section>';document.body.append(menu);
+const menu=document.createElement('div');menu.className='overlay hidden';menu.style.zIndex='15';menu.innerHTML='<section class="dialog" role="dialog" aria-label="Exploration paused"><h2>Exploration paused</h2><div style="display:grid;gap:10px"><button id="v8resume" class="primary">Resume exploration</button><button id="v8levels">Change level</button><button id="v8help">Help &amp; Controls</button><button id="v8main">Main menu</button><button id="v8exit">Return to website</button></div><div id="v8choices" class="levelbuttons hidden"></div></section>';document.body.append(menu);
 function pauseMenu(){if(!started||ride||historyOpen||paused)return;paused=true;release();menu.classList.remove('hidden');updateHUD();$('v8resume').focus()}
 function resume(){menu.classList.add('hidden');paused=false;release();updateHUD();scene.focus()}
+function returnToMainMenu(){if(!started||ride||historyOpen||!ap.classList.contains('hidden'))return;save();paused=true;release();stopMapDrag();location.reload()}
+mainMenu.onclick=returnToMainMenu;$('v8main').onclick=returnToMainMenu;
 $('v8resume').onclick=resume;$('v8exit').onclick=()=>exit.click();$('v8help').onclick=()=>{menu.classList.add('hidden');help.click()};
 $('v8levels').onclick=()=>$('v8choices').classList.toggle('hidden');
 levels.forEach((l,i)=>{let b=document.createElement('button');b.textContent='Level '+l.level;b.onclick=()=>jump(i);$('v8choices').append(b)});
@@ -395,7 +397,7 @@ let saved;try{saved=JSON.parse(localStorage.getItem(key))}catch(e){}
 if(saved&&Number.isInteger(saved.level)&&levels[saved.level]&&['x','z','yaw','pitch','walked'].every(k=>Number.isFinite(saved[k]))){const b=document.createElement('button');b.textContent='Continue previous visit — Level '+levels[saved.level].level;b.style.cssText='width:100%;margin-top:8px;white-space:normal';$('enter').after(b);b.onclick=()=>{$('enter').click();spawn(saved.level);Object.assign(player,{x:saved.x,z:saved.z,yaw:saved.yaw,pitch:saved.pitch,walked:saved.walked});updateHUD();drawMap();b.remove();save()};$('enter').addEventListener('click',()=>b.remove(),{once:true})}
 function layout(){document.documentElement.style.setProperty('--navHeight',nav.offsetHeight+'px');const top=document.querySelector('.top');document.documentElement.style.setProperty('--hudHeight',top.offsetHeight+'px')}
 new ResizeObserver(layout).observe(nav);new ResizeObserver(layout).observe(document.querySelector('.top'));layout();
-setInterval(()=>{const s=nearbyStope(g,player.x,player.z);stopeNotice.style.display=started&&!paused&&!ride&&s?'block':'none';if(s)stopeNotice.textContent=s.name+' · illustrative chamber'+(s.id==='S13N'?' and estimated approach':'')+' · modelled height '+stopeHeightLabel(s)+' · MRT 040_030 (1933) · look up';stopeButton.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');select.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');help.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');save()},250);window.addEventListener('pagehide',save);
+setInterval(()=>{const s=nearbyStope(g,player.x,player.z);stopeNotice.style.display=started&&!paused&&!ride&&s?'block':'none';if(s)stopeNotice.textContent=s.name+' · illustrative chamber'+(s.id==='S13N'?' and estimated approach':'')+' · modelled height '+stopeHeightLabel(s)+' · MRT 040_030 (1933) · look up';stopeButton.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');select.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');help.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');mainMenu.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');save()},250);window.addEventListener('pagehide',save);
 })();
 </script></body></html>
 
