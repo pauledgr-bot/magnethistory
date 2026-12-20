@@ -1,3 +1,4 @@
+/* © 2026 Paul Ledger — Magnet History. All rights reserved. Original project contributions only; third-party materials retain their respective rights and licences. */
 
 'use strict';
 const $=id=>document.getElementById(id), scene=$('scene'), mapCanvas=$('map'), mapCtx=mapCanvas.getContext('2d');
