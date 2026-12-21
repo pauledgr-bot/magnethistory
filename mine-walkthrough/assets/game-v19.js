@@ -1,0 +1,1781 @@
+
+/* © 2026 Paul Ledger — Magnet History. All rights reserved. Original project contributions only; third-party materials retain their respective rights and licences. */
+
+'use strict';
+const $=id=>document.getElementById(id), scene=$('scene'), mapCanvas=$('map'), mapCtx=mapCanvas.getContext('2d');
+const data=JSON.parse($('mineData').textContent), levels=data.levels;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), mix=(a,b,t)=>a+(b-a)*t;
+const TAU=Math.PI*2, WIDTH=1.42, HEIGHT=2.72, EYE=1.65, PLAYER=.29, GRID=.52;
+const gl=scene.getContext('webgl',{antialias:true,alpha:false,depth:true,preserveDrawingBuffer:true});
+if(!gl){$('error').classList.remove('hidden');throw Error('WebGL unavailable')}
+const vs=`
+attribute vec3 aPos;attribute vec3 aNormal;attribute float aMat;
+uniform mat4 uVP;
+varying vec3 vPos;varying vec3 vNorm;varying float vMat;
+void main(){vPos=aPos;vNorm=aNormal;vMat=aMat;gl_Position=uVP*vec4(aPos,1.0);}
+`;
+const fs=`
+precision highp float;
+varying vec3 vPos;varying vec3 vNorm;varying float vMat;
+uniform vec3 uEye,uForward,uStation,uLanding,uMiner0,uMiner1,uWorkLight;uniform float uStopeView,uLamp,uRide,uTime,uShaftShift,uLandingOn,uMinerOn0,uMinerOn1,uWorkOn;
+uniform sampler2D uRock,uMiners,uDriller;
+float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){
+ vec3 p=vPos,n=normalize(vNorm);vec3 delta=p-uEye;float d=max(.15,length(delta));vec3 dir=delta/d;
+ // Photographic cutouts: alpha-tested world-space figures, lit by the visitor's lamp.
+ if(vMat>=27.0){
+  float edge=1.-smoothstep(.05,.5,length(vNorm.xy-vec2(.5)));
+  float intensity=.55+.45*uLamp;
+  gl_FragColor=vec4(vec3(.46,.43,.36)*intensity,edge*clamp(vMat-27.,0.,.20));
+  return;
+ }
+ if(vMat>=23.0){
+  bool worker=vMat>=25.;
+  vec4 f=worker?texture2D(uDriller,vNorm.xy):texture2D(uMiners,vNorm.xy);
+  if(f.a<.11)discard;
+  float aimed=smoothstep(.63,.965,dot(dir,uForward));
+  float fall=1./(1.+d*.12+d*d*.013);
+  float head=uLamp*aimed*fall;
+  float station=.18/(1.+dot(p-uStation,p-uStation)*.15);
+  float hand=1./(1.+dot(p-uMiner0,p-uMiner0)*5.);
+  vec3 tint=vec3(.97,.87,.72);
+  float sepia=dot(f.rgb,vec3(.299,.587,.114));
+  vec3 color=mix(f.rgb,vec3(sepia*.96,sepia*.92,sepia*.83),.24);
+  float work=uWorkOn/(1.+dot(p-uWorkLight,p-uWorkLight)*.5);
+  color*=tint*(.18+1.28*head+station+(worker?.54*work:.16*hand));
+  // Warm light local to the hand-carried lamp; photograph itself is not emissive.
+  if(!worker){color+=vec3(.095,.047,.012)*hand; color+=vec3(.70,.34,.08)*exp(-dot(p-uMiner0,p-uMiner0)*650.);} else color+=vec3(.047,.024,.009)*work;
+  color=mix(color,vec3(.009,.013,.014),1.-exp(-d*.042));
+  gl_FragColor=vec4(clamp(color,0.,1.),f.a*clamp(vMat-(worker?25.:23.),0.,1.));
+  return;
+ }
+
+ vec3 q=p;if(uRide>.5&&vMat<1.5)q.y+=uShaftShift;
+ // Triplanar, seamless procedural mineral rock, with texture-derived micro normals.
+ vec3 blend=pow(abs(n)+.001,vec3(3.0));blend/=blend.x+blend.y+blend.z;
+ vec3 a=texture2D(uRock,q.zy*.66).rgb,b=texture2D(uRock,q.xz*.66+vec2(.37,.19)).rgb,c=texture2D(uRock,q.xy*.66+vec2(.13,.59)).rgb;
+ float rough=a.r*blend.x+b.r*blend.y+c.r*blend.z;
+ vec3 grad=vec3(0.,a.b-.5,a.g-.5)*blend.x+vec3(b.g-.5,0.,b.b-.5)*blend.y+vec3(c.g-.5,c.b-.5,0.)*blend.z;
+ float broad=noise(q*.72),vein=noise(vec3(q.x*2.6+q.y*.74,q.y*4.5,q.z*1.8-q.y*.9));
+ float minerals=noise(q*6.2),stone=clamp(.75*rough+.25*broad,0.,1.);
+ float quartz=smoothstep(.78,.91,vein)*smoothstep(.43,.67,minerals);
+ float oxidised=smoothstep(.49,.78,noise(q*.55+vec3(2.3,7.4,9.6)));
+ vec3 base=mix(vec3(.038,.051,.052),vec3(.47,.47,.43),stone*1.16);
+ base=mix(base,vec3(.34,.26,.18)*(.5+.6*rough),oxidised*.50);
+ base=mix(base,vec3(.64,.65,.59),quartz*.65);
+ float wet=smoothstep(.49,.72,noise(q*vec3(2.4,.47,2.4)))*.62;
+ float puddle=0.0,roughness=.59;
+ if(vMat<.5){n=normalize(n-(grad-dot(grad,n)*n)*1.30);base*=1.-wet*.31;roughness=mix(.63,.24,wet);}
+ else if(vMat<1.5){
+  base=mix(vec3(.046,.050,.048),vec3(.27,.25,.20),rough);
+  puddle=smoothstep(.55,.67,noise(vec3(q.x*1.2,7.1,q.z*1.5)))*smoothstep(.25,.48,noise(q*.7+3.0));
+  base=mix(base,vec3(.041,.063,.066),puddle*.91);
+  float ripple=sin(q.x*22.+q.z*17.+uTime*3.5)*.024+sin(length(fract(q.xz*.55)-.5)*60.-uTime*5.)*.028;
+  n=normalize(n-(grad-dot(grad,n)*n)*(.55*(1.-puddle))+vec3(ripple,0.,ripple*.7)*puddle);
+  wet=max(wet,puddle);roughness=mix(.78,.12,puddle);
+ }
+ else if(vMat<2.5||(vMat>19.5&&vMat<20.5)){
+  bool upright=vMat<2.5;vec3 woodQ=upright?vec3(p.x*23.,p.y*.83,p.z*23.):vec3(p.x*.74,p.y*31.,p.z*.74);
+  float grainWood=noise(woodQ+vec3(noise(p*.7)*2.4,0.,noise(p*.9)*2.1));
+  float splits=pow(clamp(1.-abs(grainWood-.46)*8.,0.,1.),3.);
+  float patina=noise(p*3.1),streak=noise(woodQ*2.4);
+  base=mix(vec3(.036,.025,.017),vec3(.33,.24,.14),clamp(.47*grainWood+.29*patina+.24*rough,0.,1.));
+  base*=1.-.47*splits;base*=.77+.23*streak;
+  base=mix(base,vec3(.23,.23,.19)*(.48+.45*rough),smoothstep(.55,.87,patina)*.64);
+  roughness=.87;wet=.11;
+ }
+ else if(vMat<3.5){base=mix(vec3(.056,.064,.065),vec3(.28,.27,.24),noise(p*11.));roughness=.26;wet=.32;if(vMat>3.1){base=mix(vec3(.21,.22,.22),vec3(.44,.43,.39),noise(p*7.));roughness=.23;}}
+ else if(vMat<4.5){base=mix(vec3(.10,.076,.036),vec3(.32,.24,.12),rough);roughness=.46;wet=.15;}
+ else if(vMat<5.5){base=vec3(.83,.53,.16);roughness=.3;}
+ else if(vMat<6.5){base=vec3(.20,.32,.36);roughness=.1;wet=.9;}
+ else if(vMat<7.5){base=vec3(.66,.61,.44);roughness=.67;}
+ else if(vMat<8.5){base=vec3(.40,.24,.15)*(.79+.21*noise(p*25.));roughness=.69;wet=.08;}
+ else if(vMat<9.5){base=vec3(.145,.15,.137)*(.80+.20*rough);roughness=.91;}
+ else if(vMat<10.5){base=vec3(.34,.32,.245)*(.81+.19*rough);roughness=.92;}
+ else if(vMat<11.5){base=vec3(.145,.157,.133)*(.80+.20*rough);roughness=.86;}
+ else if(vMat<12.5){base=vec3(.072,.056,.037)*(.76+.24*rough);roughness=.59;wet=.15;}
+ else if(vMat<13.5){base=vec3(.23,.16,.088)*(.8+.20*rough);roughness=.83;}
+ else if(vMat<14.5){base=mix(vec3(.11,.105,.075),vec3(.35,.27,.125),rough);roughness=.32;wet=.25;}
+ else if(vMat<15.5){base=vec3(.91,.55,.14);roughness=.18;}
+ else if(vMat<16.5){base=mix(vec3(.11,.13,.128),vec3(.30,.32,.30),rough);roughness=.34;wet=.25;}
+ else if(vMat<17.5){base=vec3(.055,.041,.030)*(.8+.2*rough);roughness=.91;}
+ else if(vMat<18.5){base=vec3(.24,.29,.28)*(.77+.23*rough);roughness=.92;}
+ else if(vMat<19.5){base=vec3(.23,.205,.166)*(.77+.23*rough);roughness=.90;}
+ else if(vMat<21.5){float rings=abs(sin(length(fract(p.xz*4.)-.5)*31.+noise(p*12.)*2.));base=mix(vec3(.13,.085,.04),vec3(.32,.24,.13),.65*rings+.35*rough);roughness=.85;}
+ else if(vMat>22.25&&vMat<23.0){
+  float grime=noise(q*5.6),oil=noise(q*vec3(2.,12.,3.));
+  base=mix(vec3(.032,.039,.042),vec3(.16,.17,.16),rough*.60+grime*.28);
+  base=mix(base,vec3(.22,.135,.074),smoothstep(.60,.83,grime)*.43);
+  base*=.65+.35*oil;roughness=.49;wet=.24;
+ }
+ else {base=vec3(.22,.17,.11)*(.78+.22*rough);roughness=.92;}
+ // A warm headlamp with a soft hotspot and penumbra; deliberately darker away from the beam.
+ vec3 toLamp=-dir;float fac=max(0.,dot(n,toLamp));float beamAngle=dot(dir,uForward);
+ float hotspot=smoothstep(.70,.965,beamAngle),spill=.18*smoothstep(.36,.83,beamAngle);
+ float flicker=1.+.035*sin(uTime*4.7)+.018*sin(uTime*11.3);
+ float beam=uLamp*(hotspot+spill)*(.20+.80*fac)*flicker*(4.1/(1.+d*.18+d*d*.035));
+ float stationD=length(p-uStation);float station=.48/(1.+stationD*stationD*.31);
+ float landingD=length(p-uLanding);float landing=uLandingOn*.80/(1.+landingD*landingD*.30);
+ float ambient=.033+.034*rough+(uRide*.038)+uStopeView*uLamp*.11;
+ vec3 ml0=uMiner0-p,ml1=uMiner1-p;
+ float md0=length(ml0),md1=length(ml1);
+ float miner0=uMinerOn0*(.28+.72*max(0.,dot(n,ml0/max(.05,md0))))*.68/(1.+md0*.7+md0*md0*.80);
+ float miner1=uMinerOn1*(.28+.72*max(0.,dot(n,ml1/max(.05,md1))))*1.05/(1.+md1*.7+md1*md1*.80);
+ vec3 wl=uWorkLight-p;float wd=length(wl);
+ float work=uWorkOn*(.25+.75*max(0.,dot(n,wl/max(wd,.05))))*.94/(1.+wd*.46+wd*wd*.55);
+ vec3 col=base*(ambient+station*vec3(1.24,.83,.47)+landing*vec3(1.14,.86,.53)+beam*vec3(1.08,.97,.79)+(miner0+miner1+work)*vec3(1.28,.85,.42));
+ // In the headlamp, damp mineral faces, rail heads and puddles produce subdued glints.
+ float gloss=mix(8.,75.,1.-roughness);
+ float spec=pow(max(0.,dot(n,toLamp)),gloss)*wet*(uLamp*hotspot)*1.0/(1.+d*.10+d*d*.038);
+ col+=spec*vec3(1.0,.91,.77);
+ if(vMat>.5&&vMat<1.5){float glimmer=pow(clamp(noise(q*vec3(6.,.3,9.)+uTime*.055),0.,1.),4.);col+=puddle*(.045+.17*glimmer)*uLamp*spill*vec3(.52,.69,.71)/(1.+d*.13); }
+ if(vMat>4.5&&vMat<5.5)col+=vec3(.77,.44,.095)*(.68+.035*sin(uTime*5.));
+ if(vMat>5.5&&vMat<6.5)col+=vec3(.20,.31,.34)*(.32+hotspot*.65);
+ if(vMat>6.5&&vMat<7.5)col+=vec3(.035,.029,.017);
+ if(vMat>14.5&&vMat<15.5)col+=vec3(.88,.46,.10);
+ float fog=1.-exp(-d*.026);
+ col=mix(col,vec3(.009,.013,.014),fog*.85);
+ col=col/(1.+col*.43);col=pow(clamp(col,0.,1.),vec3(.83));
+ gl_FragColor=vec4(col,1.);
+}
+`;
+function shader(type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
+let program=gl.createProgram();try{gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))}catch(e){$('errorText').textContent='Unable to initialise the 3D renderer: '+e.message;$('error').classList.remove('hidden');throw e}
+gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.009,.012,.012,1);
+const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1'])loc[k]=gl.getUniformLocation(program,k);
+// A wholly offline, repeatable procedural texture; no external requests.
+const rockTex=gl.createTexture();
+gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([128,128,128]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+gl.uniform1i(loc.uRock,0);
+const rockImage=new Image();
+rockImage.onload=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,rockImage);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)};
+rockImage.src="assets/rock.png";
+
+// Embedded RGBA photographic atlas. No external assets or requests.
+const minerTex=gl.createTexture();let actorsReady=false;
+gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,minerTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.uniform1i(loc.uMiners,1);gl.activeTexture(gl.TEXTURE0);
+const minerImage=new Image();
+minerImage.onload=()=>{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,minerTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,minerImage);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE0);actorsReady=true};
+minerImage.onerror=()=>{actorsReady=false;$('minersToggle').textContent='Miners unavailable';$('minersToggle').disabled=true};
+minerImage.src="assets/miner.png";
+
+
+// Second photographic-style atlas: representative miner at a mounted rock drill.
+const drillerTex=gl.createTexture();let drillerReady=false;
+gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,drillerTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.uniform1i(loc.uDriller,2);gl.activeTexture(gl.TEXTURE0);
+const drillerImage=new Image();
+drillerImage.onload=()=>{gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,drillerTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,drillerImage);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE0);drillerReady=true};
+drillerImage.src="assets/driller.png";
+
+const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
+function mul(a,b){let r=new Float32Array(16);for(let c=0;c<4;c++)for(let row=0;row<4;row++)for(let i=0;i<4;i++)r[c*4+row]+=a[i*4+row]*b[c*4+i];return r}
+function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2),a=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*a,-1,0,0,2*far*near*a,0])}
+function look(eye,forward){const z=norm(forward.map(x=>-x)),x=norm(cross([0,1,0],z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1])}
+class Mesh{
+ constructor(){this.v=[]}
+ tri(a,b,c,m,n){n=n||norm(cross(sub(b,a),sub(c,a)));if(Math.hypot(...n)<.5)return;for(const p of [a,b,c])this.v.push(...p,...n,m)}
+ triN(a,b,c,m,na,nb,nc){for(let [p,n] of [[a,na],[b,nb],[c,nc]])this.v.push(...p,...n,m)}
+ quad(a,b,c,d,m,n){this.tri(a,b,c,m,n);this.tri(a,c,d,m,n)}
+ quadN(a,b,c,d,m,na,nb,nc,nd){this.triN(a,b,c,m,na,nb,nc);this.triN(a,c,d,m,na,nc,nd)}
+ box(x,y,z,w,h,d,m,rot=0){const c=Math.cos(rot),s=Math.sin(rot);const pt=(ix,iy,iz)=>[x+ix*w/2*c-iz*d/2*s,y+iy*h/2,z+ix*w/2*s+iz*d/2*c];const a=pt(-1,-1,-1),b=pt(1,-1,-1),c1=pt(1,-1,1),d1=pt(-1,-1,1),e=pt(-1,1,-1),f=pt(1,1,-1),g=pt(1,1,1),h1=pt(-1,1,1);this.quad(a,b,c1,d1,m);this.quad(e,h1,g,f,m);this.quad(a,e,f,b,m);this.quad(d1,c1,g,h1,m);this.quad(a,d1,h1,e,m);this.quad(b,f,g,c1,m)}
+ upload(){this.buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);const arr=new Float32Array(this.v);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);this.count=arr.length/7;this.v=[];return this}
+ draw(){if(!this.buffer)return;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(let [k,n,offset] of [['aPos',3,0],['aNormal',3,12],['aMat',1,24]]){gl.enableVertexAttribArray(loc[k]);gl.vertexAttribPointer(loc[k],n,gl.FLOAT,false,28,offset)}gl.drawArrays(gl.TRIANGLES,0,this.count)}
+ free(){if(this.buffer)gl.deleteBuffer(this.buffer)}
+}
+function xz(p){return [p[0],-p[1]]}
+function distance2(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],den=dx*dx+dz*dz;const t=den?clamp(((x-a[0])*dx+(z-a[1])*dz)/den,0,1):0;return (x-a[0]-t*dx)**2+(z-a[1]-t*dz)**2}
+function routeGeometry(level){
+ let seg=[];for(let line of level.lines){for(let i=1;i<line.points.length;i++){let a=xz(line.points[i-1]),b=xz(line.points[i]);if(Math.hypot(b[0]-a[0],b[1]-a[1])>.001)seg.push([a,b])}}
+ const landing=xz(level.landing);let nearest=seg[0];let min=Infinity;for(let s of seg){let ds=distance2(...landing,...s);if(ds<min){nearest=s;min=ds}}
+ const d0=Math.hypot(landing[0]-nearest[0][0],landing[1]-nearest[0][1]),d1=Math.hypot(landing[0]-nearest[1][0],landing[1]-nearest[1][1]);const towards=d0<d1?nearest[1]:nearest[0],heading=norm([towards[0]-landing[0],towards[1]-landing[1]]);
+ const stationRadius=2.20;
+ return {seg,landing,heading,stationRadius}
+}
+const geometry=levels.map(routeGeometry);
+// Experimental No. 13 north stope. The survey drive ends at N208.6;
+// MRT 040_030 section hatch begins at approx N212 at the floor.
+// No surveyed E tie or entrance exists. The short link and chamber are illustrative.
+const stope13={id:"S13N",level:13,approach:[-46.738, -208.615],mouth:[-49.58,-212.128],far:[-45.5,-222.0],r:2.1,
+  name:'No. 13 north stope',source:'MRT 040_030 · 31 March 1933'};
+stope13.path=[stope13.mouth,stope13.far];stope13.note='Estimated short approach beyond mapped tip. Chamber illustrative.';
+const stopeExperiments=[stope13,...[{"id":"S14S","level":14,"name":"No. 14 south \u2014 towards No. 13","path":[[-76.851,-188],[-76.915,-187.761],[-78.41,-181.992],[-78.024,-175.725],[-77.799,-168.102],[-77.618,-162]],"r":1.85,"peak":18,"section":[[156.219,-139.923],[152.827,-126.404],[172.232,-126.898],[172.368,-112.684],[192.451,-112.64],[196.658,-140.098]],"baseZ":-140.208,"source":"MRT 040_030 \u00b7 31 March 1933","note":"Illustrative chamber over a selected portion of the existing drive; section association approximate."},{"id":"S14N","level":14,"name":"No. 14 north","path":[[-75.47,-200.5],[-75.471,-200.647],[-79.418,-203.505],[-84.742,-208.05],[-89.96,-213]],"r":1.95,"peak":5.6,"section":[[200.322,-140.198],[199.779,-132.234],[231.126,-131.426],[234.925,-140.292]],"baseZ":-140.208,"source":"MRT 040_030 \u00b7 31 March 1933","note":"Illustrative chamber over a selected portion of the existing drive; section association approximate."},{"id":"S15S","level":15,"name":"No. 15 south \u2014 towards No. 14","path":[[-101.319,-185],[-110.67,-166]],"r":1.85,"peak":18,"section":[[163.683,-170.469],[159.476,-155.732],[178.067,-155.968],[173.589,-142.165],[186.752,-142.182],[193.537,-155.166],[197.879,-155.127],[201.543,-170.535]],"baseZ":-170.688,"source":"MRT 040_030 \u00b7 31 March 1933","note":"Illustrative chamber over a selected portion of the existing drive; section association approximate."},{"id":"S15N","level":15,"name":"No. 15 north \u2014 towards No. 14","path":[[-93.17,-205.8],[-92.212,-208.297],[-91.098,-214.9]],"r":1.95,"peak":17,"section":[[205.75,-170.631],[203.307,-154.68],[205.614,-154.66],[204.121,-143.093],[226.919,-142.892],[235.332,-158.39],[243.882,-158.315],[244.967,-157.773],[272.243,-157.665],[274.957,-164.962],[273.6,-170.431]],"baseZ":-170.688,"source":"MRT 040_030 \u00b7 31 March 1933","note":"Illustrative chamber over a selected portion of the existing drive; section association approximate."},{"id":"S16M","level":16,"name":"No. 16 south \u2014 main lode","path":[[-130.8,-182.5],[-130.847,-181.356],[-132.248,-176.49],[-133.998,-170.652],[-135.574,-165.255],[-137.133,-160]],"r":2.15,"peak":18.8,"section":[[159.883,-201.115],[159.476,-179.038],[172.096,-178.924],[173.453,-176.745],[183.088,-176.658],[184.445,-178.407],[192.18,-178.608],[193.401,-196.615],[204.664,-196.649],[205.614,-200.84]],"baseZ":-201.168,"source":"MRT 040_030 \u00b7 31 March 1933","note":"Illustrative chamber over a selected portion of the existing drive; section association approximate."}],{"id":"S8S","level":8,"name":"No. 8 south \u2014 stope study","path":[[15.496,-119],[18.242,-125.946],[21.701,-135.963],[22.076,-137]],"r":1.85,"peak":5.3,"section":[[119,0],[137,0],[137,10],[119,10]],"baseZ":0,"source":"MRT 0040_034 (1924) / 0040_045 p1","note":"Illustrative only: plan hatching and rises, no surveyed chamber height. No connection to No. 7."}];
+const stopeDisplayHeights={"S8S":30,"S13N":58,"S14S":74,"S14N":26,"S15S":73,"S15N":69,"S16M":76};
+function stopeHeightLabel(s){const ft=stopeDisplayHeights[s.id];return '≈ '+ft+' ft ('+Math.round(ft*.3048)+' m)'}
+function stopeHeightHistory(level){const items=stopeExperiments.filter(s=>s.level===level);return items.length?'<p class="archive-note"><strong>Approximate modelled chamber heights</strong> (floor to highest rendered ceiling; not measured cavities):</p><ul>'+items.map(s=>'<li>'+escHTML(s.name)+': '+escHTML(stopeHeightLabel(s))+'</li>').join('')+'</ul>':''}
+for(const gg of geometry){gg.stopes=[]}
+for(const s of stopeExperiments){const gg=geometry[levels.findIndex(l=>l.level===s.level)];gg.stopes.push(s);gg.stope=gg.stopes[0]}
+function stopeSegments(s){return s.path.slice(1).map((b,i)=>[s.path[i],b,s.r])}
+function stopeDistance(s,x,z){return Math.sqrt(Math.min(...stopeSegments(s).map(([a,b])=>distance2(x,z,a,b)),...(s.approach?[distance2(x,z,s.approach,s.mouth)]:[])))}
+function nearbyStope(g,x,z){return (g.stopes||[]).map(s=>({s,d:stopeDistance(s,x,z)})).sort((a,b)=>a.d-b.d).find(a=>a.d<5)?.s||null}
+
+function stopeCaps(g){return (g.stopes||[]).flatMap(s=>[...(s.approach?[[s.approach,s.mouth,WIDTH]]:[]),...stopeSegments(s)])}
+function stopeRiseFor(s,x,z){
+ if(s.id==='S13N'){
+  let t=clamp((-z-209.4)/5.1,0,1);t=t*t*(3-2*t);
+  let d=Math.sqrt(distance2(x,z,s.mouth,s.far));let edge=clamp((3.8-d)/1.9,0,1);
+  return t*edge*(13.1+1.1*Math.sin(x*.83+z*.48)+.65*Math.sin(z*1.47))
+ }
+ // Draw height is an illustrative selection beneath the longitudinal hatch limits.
+ // Fade into the ordinary drive at each end; no hole down or route to above levels.
+ const lo=Math.min(...s.path.map(p=>-p[1])),hi=Math.max(...s.path.map(p=>-p[1])),n=-z;
+ const f=clamp(Math.min(n-lo,hi-n)/Math.min(2.6,(hi-lo)*.23),0,1),blend=f*f*(3-2*f);
+ const d=stopeDistance(s,x,z),edge=clamp((s.r+1.6-d)/1.9,0,1);
+ const heights=[];for(let i=0;i<s.section.length;i++){const a=s.section[i],b=s.section[(i+1)%s.section.length];if(n>=Math.min(a[0],b[0])&&n<=Math.max(a[0],b[0])&&a[0]!==b[0])heights.push(mix(a[1],b[1],(n-a[0])/(b[0]-a[0])))}
+ const cap=heights.length?Math.max(0,Math.max(...heights)-s.baseZ-HEIGHT-.45):0;
+ return blend*edge*Math.max(0,Math.min(cap,s.peak+1.1*Math.sin(x*.83+z*.48)+.55*Math.sin(z*1.47)))
+}
+function stopeRise(g,x,z){return Math.max(0,...(g.stopes||[]).map(s=>stopeRiseFor(s,x,z)))}
+function stopeNear(g,x,z){return !!nearbyStope(g,x,z)}
+function dripSites(g){let pts=[],dist=0;for(let [a,b] of g.seg){let d=Math.hypot(b[0]-a[0],b[1]-a[1]);dist+=d;if(dist<5.2)continue;dist=0;let t=.25+.5*(.5+.5*Math.sin(a[0]*2.1+a[1]*5.2));let p=along(a,b,t),v=norm(sub(b,a)),side=Math.sin(a[0]*2.8+a[1])>0?1:-1;p=[p[0]-v[1]*side*.83,p[1]+v[0]*side*.83];if(inside(g,p[0],p[1],.15))pts.push({x:p[0],z:p[1],phase:Math.abs(Math.sin(p[0]*13.3+p[1]*9.1)*10)%1.3})}return pts}
+for(let gg of geometry)gg.drips=dripSites(gg);
+function makeDrips(t){let m=new Mesh();for(let site of g.drips){if(Math.hypot(site.x-player.x,site.z-player.z)>21)continue;let phase=(t*.74+site.phase)%1.7;if(phase>1.05)continue;let y=2.53-2.49*phase*phase;let x=site.x,z=site.z;m.box(x,y,z,.014,.075+.095*phase,.014,6)}return m}
+
+// Cosmetic, bounded cleanup of isolated sub-metre rock splinters created by
+// overlapping illustrative tunnel envelopes. Never alter surveyed centrelines.
+function cleanShellIslands(g,f,nx,nz,ox,oz,recessCaps){
+ g.shellCleanup=null;
+ if(g.ventRecesses)return;
+ const visited=new Uint8Array(f.length),changed=[];
+ for(let k=0;k<f.length;k++){
+  if(visited[k]||f[k]<=0||f[k]>.50)continue;
+  const group=[k];visited[k]=1;let protectedIsland=false;
+  for(let q=0;q<group.length;q++){
+   const n=group[q],i=n%nx,j=Math.floor(n/nx),x=ox+i*GRID,z=oz+j*GRID;
+   if(i===0||j===0||i===nx-1||j===nz-1||Math.hypot(x-g.landing[0],z-g.landing[1])<g.stationRadius+.8||recessCaps.some(([a,b,r])=>distance2(x,z,a,b)<(r+.8)**2))protectedIsland=true;
+   for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+    if(!di&&!dj||i+di<0||i+di>=nx||j+dj<0||j+dj>=nz)continue;
+    const l=n+dj*nx+di;
+    if(f[l]<=0)continue;
+    if(f[l]>.50){protectedIsland=true;continue;}
+    if(!visited[l]){visited[l]=1;group.push(l)}
+   }
+  }
+  // Retain substantial pillars, long ribs, and rock attached to the country rock.
+  if(!protectedIsland&&group.length*GRID*GRID<=4){
+   for(const n of group){changed.push([ox+(n%nx)*GRID,oz+Math.floor(n/nx)*GRID]);f[n]=-.22}
+  }
+ }
+ if(changed.length)g.shellCleanup={changed,f,nx,nz,ox,oz};
+}
+function nearShellCleanup(g,x,z,r=1.4){return !!g.shellCleanup?.changed.some(p=>(x-p[0])**2+(z-p[1])**2<r*r)}
+function shellField(g,x,z){
+ const s=g.shellCleanup;if(!s)return Infinity;
+ const u=(x-s.ox)/GRID,v=(z-s.oz)/GRID,i=Math.floor(u),j=Math.floor(v);
+ if(i<0||j<0||i>=s.nx-1||j>=s.nz-1)return Infinity;
+ const k=j*s.nx+i;return mix(mix(s.f[k],s.f[k+1],u-i),mix(s.f[k+s.nx],s.f[k+s.nx+1],u-i),v-j)
+}
+function shellLocalClearance(g,x,z,margin){
+ if(!nearShellCleanup(g,x,z,.85))return false;
+ // Only the already enclosed splinter footprint gets local collision clearance.
+ if(shellField(g,x,z)>-.04)return false;
+ for(let i=0;i<8;i++){const a=i*Math.PI/4;if(shellField(g,x+margin*Math.cos(a),z+margin*Math.sin(a))>-.015)return false}
+ return true
+}
+
+function inside(g,x,z,margin=0){if(margin>0&&g.ventRecesses){for(const p of ventLayout){const dx=x-p.center[0],dz=z-p.center[1],u=dx*p.side[0]+dz*p.side[1],v=dx*p.tangent[0]+dz*p.tangent[1];if(Math.abs(u)<.72+margin&&Math.abs(v)<.84+margin)return false;}}if(margin>0&&g.ventDoorBlocked){const p=xz(ventData.door),a=xz(ventData.branch.at(-2)),v=norm(sub(p,a));if((x-p[0])*v[0]+(z-p[1])*v[1]>-.25&&Math.hypot(x-p[0],z-p[1])<2.2)return false;}if(margin>0&&g.prop&&Math.hypot(x-g.prop.x,z-g.prop.z)<g.prop.r+margin)return false;const rr=(WIDTH-margin)**2, sr=(g.stationRadius-margin)**2;if((x-g.landing[0])**2+(z-g.landing[1])**2<=sr)return true;for(let [a,b] of g.seg)if(distance2(x,z,a,b)<=rr)return true;for(const [a,b,r] of stopeCaps(g))if(distance2(x,z,a,b)<=(r-margin)**2)return true;return shellLocalClearance(g,x,z,margin)}
+function rockN(x,z,h){return Math.sin(x*6.2+z*3.1+h*.9)*.045+Math.sin(x*2.7-z*3.8+h*5.)*.036}
+function floorY(x,z){return .03*Math.sin(x*2.9+z*.7)+.022*Math.sin(z*4.7-x*.9)}
+function shellMesh(g){
+ const recessCaps=[...stopeCaps(g),...(g.ventRecesses||[])];
+ const m=new Mesh(), p=g.seg.flat().concat([g.landing],recessCaps.flatMap(s=>s.slice(0,2)));const ox=Math.floor((Math.min(...p.map(v=>v[0]))-4)/GRID)*GRID,oz=Math.floor((Math.min(...p.map(v=>v[1]))-4)/GRID)*GRID;
+ const nx=Math.ceil((Math.max(...p.map(v=>v[0]))+4-ox)/GRID)+1,nz=Math.ceil((Math.max(...p.map(v=>v[1]))+4-oz)/GRID)+1;
+ let f=new Float32Array(nx*nz);f.fill(8);
+ function raster(a,b,r){const pad=r+GRID*2;let i0=clamp(Math.floor((Math.min(a[0],b[0])-pad-ox)/GRID),0,nx-1),i1=clamp(Math.ceil((Math.max(a[0],b[0])+pad-ox)/GRID),0,nx-1),j0=clamp(Math.floor((Math.min(a[1],b[1])-pad-oz)/GRID),0,nz-1),j1=clamp(Math.ceil((Math.max(a[1],b[1])+pad-oz)/GRID),0,nz-1);
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const d=Math.sqrt(distance2(ox+i*GRID,oz+j*GRID,a,b))-r,k=j*nx+i;if(d<f[k])f[k]=d}}
+ for(let [a,b] of g.seg)raster(a,b,WIDTH);raster(g.landing,g.landing,g.stationRadius);for(const [a,b,r] of recessCaps)raster(a,b,r);
+ cleanShellIslands(g,f,nx,nz,ox,oz,recessCaps);
+ function vertex(i,j){return [ox+i*GRID,oz+j*GRID,f[j*nx+i]]}
+ function cut(a,b){const t=a[2]/(a[2]-b[2]);return [mix(a[0],b[0],t),mix(a[1],b[1],t),0]}
+ function surface(v,ceil){return [v[0],ceil?HEIGHT+.12*Math.sin(v[0]*2.3+v[1]*3.1)+.07*Math.sin(v[0]*5.1-v[1]*2.7)+stopeRise(g,v[0],v[1]):floorY(v[0],v[1]),v[1]]}
+ const dirCache=new Map();
+ function wallDirection(p){let key=p[0].toFixed(4)+','+p[1].toFixed(4);if(dirCache.has(key))return dirCache.get(key);let bx=g.landing[0]-p[0],bz=g.landing[1]-p[1],best=Math.hypot(bx,bz)-g.stationRadius;
+  for(let [a,b] of g.seg){let dx=b[0]-a[0],dz=b[1]-a[1],den=dx*dx+dz*dz,t=den?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/den,0,1):0;
+   let x=a[0]+dx*t-p[0],z=a[1]+dz*t-p[1],d=Math.hypot(x,z)-WIDTH;if(d<best){best=d;bx=x;bz=z}}
+  for(const [a,b,r] of recessCaps){let dx=b[0]-a[0],dz=b[1]-a[1],den=dx*dx+dz*dz,t=den?clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/den,0,1):0;let x=a[0]+dx*t-p[0],z=a[1]+dz*t-p[1],d=Math.hypot(x,z)-r;if(d<best){best=d;bx=x;bz=z}}
+  if(nearShellCleanup(g,p[0],p[1])){const h=.26,dx=shellField(g,p[0]+h,p[1])-shellField(g,p[0]-h,p[1]),dz=shellField(g,p[0],p[1]+h)-shellField(g,p[0],p[1]-h);if(Math.hypot(dx,dz)>.05){bx=-dx;bz=-dz}}
+  const r=norm([bx,bz]);dirCache.set(key,r);return r}
+ function wall(a,b,inPt){
+  let dx=b[0]-a[0],dz=b[1]-a[1];let inward=norm([-dz,dx]);let mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;if((inPt[0]-mx)*inward[0]+(inPt[1]-mz)*inward[1]<0)inward=inward.map(v=>-v);
+  const tall=Math.max(stopeRise(g,a[0],a[1]),stopeRise(g,b[0],b[1]))>.001;
+  // Uniform band count for all No.13 boundaries gives watertight seams.
+  const hs=g.stope?[0,.25,.74,1.25,1.79,2.23,...Array.from({length:14},(_,i)=>mix(2.23,HEIGHT+.25,(i+1)/14))]:[0,.25,.74,1.25,1.79,2.23,2.55,HEIGHT+.25];
+  function pt(p,k){const f=clamp((hs[k]-2.23)/(HEIGHT+.25-2.23),0,1);
+   const y=hs[k]+stopeRise(g,p[0],p[1])*f,rough=rockN(p[0],p[1],y);let d=wallDirection(p);
+   let bulge=.068*Math.sin(p[0]*5.1+p[1]*4.6+y*4.9)+.058*Math.sin(p[0]*2.9-p[1]*2.7+y*2.2)+.033*Math.sin(p[0]*.8+p[1]*1.8+y*5.1);
+   let arch=g.stope?.29*f:k>4?(k-4)*.095:0,shift=bulge+arch;if(nearShellCleanup(g,p[0],p[1]))shift*=.55;
+   if(g.stope)shift+=.17*Math.sin(y*.81+p[0]*1.9+p[1]*.7)*Math.sin(f*Math.PI)*clamp(stopeRise(g,p[0],p[1])/3,0,1);
+   return [p[0]+d[0]*shift,k===0?floorY(p[0],p[1])-.12:k===hs.length-1?y:y+rough,p[1]+d[1]*shift]}
+  for(let k=0;k<hs.length-1;k++){let a0=pt(a,k),b0=pt(b,k),a1=pt(a,k+1),b1=pt(b,k+1);function nn(p,h){let d=wallDirection(p);let y=h>4?-.30-(h-4)*.085:0;return norm([d[0],y,d[1]])}m.quadN(a0,b0,b1,a1,0,nn(a,k),nn(b,k),nn(b,k+1),nn(a,k+1))}
+ }
+ function triangle(vs){
+  const poly=[],edges=[];let ins=null;
+  for(let i=0;i<3;i++){let a=vs[i],b=vs[(i+1)%3];if(a[2]<=0){poly.push(a);ins=a}if((a[2]<=0)!==(b[2]<=0)){const q=cut(a,b);poly.push(q);edges.push(q)}}
+  if(poly.length>=3)for(let i=1;i<poly.length-1;i++){m.tri(surface(poly[0],false),surface(poly[i],false),surface(poly[i+1],false),1,[0,1,0]);m.tri(surface(poly[0],true),surface(poly[i+1],true),surface(poly[i],true),0,[0,-1,0])}
+  if(edges.length===2&&ins)wall(edges[0],edges[1],ins)
+ }
+ for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){let a=vertex(i,j),b=vertex(i+1,j),c=vertex(i+1,j+1),d=vertex(i,j+1);if(Math.min(a[2],b[2],c[2],d[2])>0)continue;triangle([a,b,c]);triangle([a,c,d])}
+ return m
+}
+function along(a,b,t){return [mix(a[0],b[0],t),mix(a[1],b[1],t)]}
+// Rough-hewn shaft timber and mine sets; the cuts and bark remnants are illustrative.
+// Each face has an independently irregular section and longitudinal grain shading.
+function timberSeed(x,y,z){let v=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453123;return v-Math.floor(v)}
+function roughTimber(m,a,b,width,depth=width){
+ const v=norm(sub(b,a)),ref=Math.abs(v[1])>.88?[1,0,0]:[0,1,0],u=norm(cross(v,ref)),w=norm(cross(v,u));
+ const crossSection=[[-.50,-.36],[-.35,-.50],[.36,-.50],[.50,-.34],[.50,.35],[.34,.50],[-.36,.50],[-.50,.34]];
+ const rings=[0,.19,.43,.67,.86,1],verts=[],vertical=Math.abs(v[1])>.67,mat=vertical?2:20;
+ const seed=timberSeed(a[0],a[1],a[2]);
+ for(let j=0;j<rings.length;j++){const t=rings[j],center=a.map((x,i)=>mix(x,b[i],t));let bow=Math.sin(t*Math.PI)*(.025+.014*seed),warp=1+.07*Math.sin(seed*31+t*9);
+  let ring=[];for(let k=0;k<crossSection.length;k++){let [x,z]=crossSection[k],noise=timberSeed(a[0]+k*1.7,a[1]+j*.46,a[2]+seed)*.12-.06;
+   ring.push(center.map((value,i)=>value+u[i]*(x*width*warp+noise*width+bow)+w[i]*(z*depth*warp-noise*depth)));}
+  verts.push(ring);
+ }
+ for(let j=0;j<verts.length-1;j++)for(let k=0;k<8;k++){let l=(k+1)%8;m.quad(verts[j][k],verts[j][l],verts[j+1][l],verts[j+1][k],mat)}
+ // Grain on the exposed cut ends, rather than the glossy side material.
+ for(let k=1;k<7;k++){m.tri(verts[0][0],verts[0][k+1],verts[0][k],21);const q=verts.at(-1);m.tri(q[0],q[k],q[k+1],21)}
+}
+function stopeStulls(m,g){
+ for(const s of g.stopes||[]){
+  if(s.id==='S13N'){
+   const v=norm(sub(s.far,s.mouth)),r=[-v[1],v[0]];
+   for(const [t,y] of [[.38,4.6],[.72,7.4]]){const p=along(s.mouth,s.far,t),w=s.r+.08;
+     roughTimber(m,[p[0]-r[0]*w,y,p[1]-r[1]*w],[p[0]+r[0]*w,y+.14,p[1]+r[1]*w],.24,.22)}
+   continue
+  }
+  let a=s.path[0],b=s.path.at(-1),v=norm(sub(b,a)),r=[-v[1],v[0]];
+  for(const t of [.40,.64]){
+   const n=mix(a[1],b[1],t),seg=stopeSegments(s).find(([a,b])=>n>=Math.min(a[1],b[1])&&n<=Math.max(a[1],b[1]));
+   if(!seg)continue;const q=along(seg[0],seg[1],(n-seg[0][1])/(seg[1][1]-seg[0][1]));
+   v=norm(sub(seg[1],seg[0]));r=[-v[1],v[0]];
+   const roof=HEIGHT+stopeRiseFor(s,...q),y=roof>10?(t<.5?4.7:7.1):3.7,w=s.r+.15;
+   if(roof<y+1)continue;
+   roughTimber(m,[q[0]-r[0]*w,y,q[1]-r[1]*w],[q[0]+r[0]*w,y+.13,q[1]+r[1]*w],.24,.22)
+  }
+ }
+}
+function timberCross(m,pt,dir,half,y,w=.22,d=.20){const a=[pt[0]-dir[0]*half,y,pt[1]-dir[1]*half],b=[pt[0]+dir[0]*half,y+.025*Math.sin(pt[0]*2.2),pt[1]+dir[1]*half];roughTimber(m,a,b,w,d)}
+
+// Visual-only rail sweep: connected survey segments share a continuous rail profile.
+// At a junction pair the most nearly aligned runs; unregistered switches remain illustrative.
+function railPaths(seg){
+ const nodes=new Map(),edges=[],seen=new Set(),key=p=>p.map(x=>Math.round(x*1000)).join(',');
+ function node(p){let k=key(p);if(!nodes.has(k))nodes.set(k,{p,edges:[],pair:new Map()});return nodes.get(k)}
+ for(const [a,b] of seg){if(Math.hypot(b[0]-a[0],b[1]-a[1])<.001)continue;const ka=key(a),kb=key(b),k=[ka,kb].sort().join('|');if(ka===kb||seen.has(k))continue;seen.add(k);const A=node(a),B=node(b),e={a:A,b:B,used:false};edges.push(e);A.edges.push(e);B.edges.push(e)}
+ const other=(e,n)=>e.a===n?e.b:e.a;
+ for(const n of nodes.values()){let pairs=[];for(let i=0;i<n.edges.length;i++)for(let j=i+1;j<n.edges.length;j++){const a=n.edges[i],b=n.edges[j],u=norm(sub(other(a,n).p,n.p)),v=norm(sub(other(b,n).p,n.p)),d=dot(u,v);if(d<.5)pairs.push([d,a,b])}
+ pairs.sort((a,b)=>a[0]-b[0]);for(const [,a,b] of pairs)if(!n.pair.has(a)&&!n.pair.has(b)){n.pair.set(a,b);n.pair.set(b,a)}}
+ const paths=[];
+ function walk(n,e){const p=[n.p];while(e&&!e.used){e.used=true;n=other(e,n);p.push(n.p);e=n.pair.get(e)}if(p.length>1)paths.push(p)}
+ for(const n of nodes.values())for(const e of n.edges)if(!e.used&&!n.pair.has(e))walk(n,e);
+ for(const e of edges)if(!e.used)walk(e.a,e);
+ return paths
+}
+// Round moderate bends by at most half a metre; preserve all original endpoints.
+// Very short or tight bends use a bounded miter instead of an unstable offset curve.
+function smoothRailPath(p){
+ let q=[p[0]];
+ for(let i=1;i<p.length-1;i++){
+  const a=p[i-1],b=p[i],c=p[i+1],u=norm(sub(b,a)),v=norm(sub(c,b)),angle=Math.acos(clamp(dot(u,v),-1,1));
+  const trim=Math.min(.52,Math.hypot(...sub(b,a))*.28,Math.hypot(...sub(c,b))*.28);
+  if(angle<.12||angle>1.8||trim<.43*Math.tan(angle/2)){q.push(b);continue}
+  const A=b.map((x,k)=>x-u[k]*trim),B=b.map((x,k)=>x+v[k]*trim),steps=Math.max(2,Math.ceil(angle/.30));
+  for(let j=0;j<=steps;j++){const t=j/steps;q.push(A.map((x,k)=>(1-t)*(1-t)*x+2*(1-t)*t*b[k]+t*t*B[k]))}
+ }
+ q.push(p.at(-1));return q;
+}
+function railSections(path){
+ const p=smoothRailPath(path),closed=Math.hypot(...sub(p[0],p.at(-1)))<.0001;
+ return p.map((x,i)=>{
+ const a=i?p[i-1]:closed?p.at(-2):p[0],b=i<p.length-1?p[i+1]:closed?p[1]:p.at(-1);
+ const u=norm(sub(x,a)),v=norm(sub(b,x));
+ const n1=[-u[1],u[0]],n2=[-v[1],v[0]],n=i===0&&!closed?n2:i===p.length-1&&!closed?n1:norm([n1[0]+n2[0],n1[1]+n2[1]]);
+ const factor=(i===0||i===p.length-1)&&!closed?1:1/Math.max(.58,dot(n,n2));
+ return {p:x,n:n.map(a=>a*factor)}
+ })
+}
+function sweepRails(m,seg){
+ // Representative light mine rail, same nominal 680 mm model gauge (not a measured rail gauge).
+ const profile=[[-.040,.043],[.040,.043],[.040,.052],[.013,.059],[.013,.089],[.029,.094],[.029,.109],[-.029,.109],[-.029,.094],[-.013,.089],[-.013,.059],[-.040,.052]];
+ for(const path of railPaths(seg)){
+  const sections=railSections(path);
+  for(const side of [-.34,.34]){
+   const rings=sections.map(({p,n})=>profile.map(([w,h])=>[p[0]+n[0]*(side+w),h,p[1]+n[1]*(side+w)]));
+   for(let i=1;i<rings.length;i++){const a=rings[i-1],b=rings[i];for(let j=0;j<profile.length;j++){const k=(j+1)%profile.length;m.quad(a[j],b[j],b[k],a[k],j===6?3.25:3)}}
+   // Ends alone have a cap; internal vertices share the exact same cross-section.
+   for(let j=1;j<profile.length-1;j++){m.tri(rings[0][0],rings[0][j+1],rings[0][j],3);const r=rings.at(-1);m.tri(r[0],r[j],r[j+1],3)}
+  }
+ }
+}
+
+// Representative model railway fittings: no change to surveyed route or player navigation.
+// Join small drafting gaps in the representative track graph only. Keep g.seg, survey
+// coordinates, rock shell, collision, minimap and service pipework unchanged.
+function connectedRailSegments(g){
+ const key=p=>p.map(x=>Math.round(x*1000)).join(','),nodes=new Map(),seen=new Set(),edges=[];
+ function node(p){let k=key(p);if(!nodes.has(k))nodes.set(k,{p:p.slice(),edges:[]});return nodes.get(k)}
+ for(const [a,b] of g.seg){const A=node(a),B=node(b),k=[key(a),key(b)].sort().join('|');if(A===B||seen.has(k))continue;seen.add(k);const e={a:A,b:B};edges.push(e);A.edges.push(e);B.edges.push(e)}
+ // Only genuine free ends may be adjusted, and only within 0.60 m of another trace.
+ const ends=[...nodes.values()].filter(n=>n.edges.length===1);
+ for(const n of ends){
+  if(n.edges.length!==1)continue;const own=n.edges[0],other=own.a===n?own.b:own.a;
+  let best=null;
+  for(const e of edges){if(e===own||e.a===n||e.b===n||e.a===other||e.b===other)continue;
+   const a=e.a.p,b=e.b.p,v=sub(b,a),d=dot(v,v);if(d<.001)continue;
+   const t=clamp(dot(sub(n.p,a),v)/d,0,1),q=a.map((x,k)=>x+t*v[k]),gap=Math.hypot(...sub(n.p,q));
+   if(gap>.60||best&&gap>=best.gap||Math.hypot(...sub(n.p,g.landing))<3.5)continue;
+   if((g.ventRecesses||[]).some(([a,b,r])=>distance2(...q,a,b)<(r+1.4)**2))continue;
+   best={e,t,q,gap};
+  }
+  if(!best)continue;const {e,t,q}=best,d=Math.hypot(...sub(e.a.p,e.b.p));
+  let target=t*d<.24?e.a:(1-t)*d<.24?e.b:null;
+  if(!target){target=node(q);if(target===n)continue;const old=e.b;e.b=target;old.edges=old.edges.filter(x=>x!==e);target.edges.push(e);const tail={a:target,b:old};edges.push(tail);target.edges.push(tail);old.edges.push(tail)}
+  if(target===other)continue;
+  if(own.a===n)own.a=target;else own.b=target;
+  target.edges.push(own);n.edges=[];
+ }
+ return edges.filter(e=>e.a!==e.b&&Math.hypot(...sub(e.a.p,e.b.p))>.001).map(e=>[e.a.p,e.b.p])
+}
+function railJunctionPlan(g){
+ const trackSeg=connectedRailSegments(g),paths=railPaths(trackSeg),key=p=>p.map(x=>Math.round(x*1000)).join(','),nodes=new Map(),junctions=[],turnouts=[];
+ const add=(a,b)=>{let k=key(a);if(!nodes.has(k))nodes.set(k,{p:a,near:new Map()});nodes.get(k).near.set(key(b),b)};
+ for(const [a,b] of trackSeg){if(key(a)===key(b))continue;add(a,b);add(b,a)}
+ const original=paths.map(p=>p.slice()),plans=paths.map(p=>({p:p.slice(),start:null,end:null}));
+ const forbidden=p=>Math.hypot(...sub(p,g.landing))<3.5||(g.ventRecesses||[]).some(([a,b,r])=>Math.sqrt(distance2(...p,a,b))<r+1.4);
+ const clear=p=>g.seg.some(([a,b])=>distance2(...p,a,b)<1.30**2);
+ for(const n of nodes.values()){
+  const p=n.p,k=key(p),near=[...n.near.values()];if(near.length<3||forbidden(p))continue;
+  let main=-1,mi=-1,branch=-1,atStart=false;
+  for(let i=0;i<original.length;i++){const q=original[i];for(let j=1;j<q.length-1;j++)if(key(q[j])===k){const u=norm(sub(q[j-1],p)),v=norm(sub(q[j+1],p));if(main<0||dot(u,v)<dot(norm(sub(original[main][mi-1],p)),norm(sub(original[main][mi+1],p)))){main=i;mi=j}}}
+  if(main<0)continue;
+  const a=original[main][mi-1],b=original[main][mi+1],u=norm(sub(a,p)),v=norm(sub(b,p)),jct={p,axis:dot(u,v)<-.5?norm(sub(b,a)):v,kind:'crossing',main};
+  if(near.length!==3||dot(u,v)>-.50){junctions.push(jct);continue}
+  for(let i=0;i<original.length;i++)if(i!==main){const q=original[i];if(key(q[0])===k){branch=i;atStart=true;break}if(key(q.at(-1))===k){branch=i;atStart=false;break}}
+  if(branch<0){junctions.push(jct);continue}
+  const q=original[branch],exit=atStart?q[1]:q.at(-2),d=norm(sub(exit,p)),stem=dot(u,d)<dot(v,d)?a:b,t=norm(sub(stem,p));
+  const stemLen=Math.hypot(...sub(stem,p)),exitLen=Math.hypot(...sub(exit,p));
+  const L=Math.min(2.55,stemLen*.39,exitLen*.39)>=1.0?Math.min(2.55,stemLen*.39,exitLen*.39):Math.min(1.35,stemLen*.65,exitLen*.75);
+  // The curve begins in the main drive and ends on the original branch. Never expand the rock shell.
+  const A=p.map((x,i)=>x+t[i]*L),B=p.map((x,i)=>x+d[i]*L);
+  const curve=Array.from({length:15},(_,i)=>{const f=i/14;return A.map((x,j)=>(1-f)*(1-f)*x+2*f*(1-f)*p[j]+f*f*B[j])});
+  const safe=L>=1.0&&curve.every((x,i)=>{const dir=norm(sub(curve[Math.min(i+1,14)],curve[Math.max(i-1,0)])),r=[-dir[1],dir[0]];return !forbidden(x)&&[-.40,.40].every(o=>clear(x.map((v,k)=>v+r[k]*o)))});
+  if(!safe){ // Uncertain or cramped: terminate the branch short of the through rail instead of faking a point.
+   const dist=Math.min(.90,Math.hypot(...sub(exit,p))*.33),z=p.map((x,i)=>x+d[i]*dist);
+   if(atStart)plans[branch].p[0]=z;else plans[branch].p[plans[branch].p.length-1]=z;
+   junctions.push({...jct,kind:'limited'});continue
+  }
+  const entry={...jct,kind:'turnout',A,B,curve,stem:t,branch:d,branchIndex:branch};
+  if(atStart){plans[branch].p.splice(0,1,...curve);plans[branch].start=entry}else{plans[branch].p.splice(plans[branch].p.length-1,1,...curve.slice().reverse());plans[branch].end=entry}
+  turnouts.push(entry);junctions.push(entry)
+ }
+ return {plans,junctions,turnouts}
+}
+const TRACK_PROFILE=[[-.040,.043],[.040,.043],[.040,.052],[.013,.059],[.013,.089],[.029,.094],[.029,.109],[-.029,.109],[-.029,.094],[-.013,.089],[-.013,.059],[-.040,.052]];
+function junctionRailLines(plan){
+ const lines=[];
+ for(const [id,q] of plan.plans.entries()){
+  const sections=railSections(q.p);
+  for(const side of [-.34,.34]){
+   const points=sections.map(({p,n})=>p.map((x,i)=>x+n[i]*side));
+   lines.push({id,side,points,sections,sideOffset:side,cuts:[],taperStart:false,taperEnd:false,start:q.start,end:q.end})
+  }
+ }
+ // Strip the coincident portion of each branch rail. Taper its first exposed section into a point blade.
+ for(const r of lines){
+  let lo=0,hi=r.points.length-1;
+  const separation=(p,j)=>{const main=lines.filter(a=>a.id===j.main);return Math.sqrt(Math.min(...main.flatMap(a=>a.points.slice(1).map((b,i)=>distance2(...p,a.points[i],b)))))};
+  const apart=(p,j)=>separation(p,j)>.030;
+  if(r.start){while(lo<hi-1&&!apart(r.points[lo],r.start))lo++;r.taperStart=true}
+  if(r.end){while(hi>lo+1&&!apart(r.points[hi],r.end))hi--;r.taperEnd=true}
+  // Interpolate the first exposed blade section so it meets the stock rail cleanly.
+  const interp=(i,j,study)=>{let a=0,b=1;for(let k=0;k<15;k++){const t=(a+b)/2,p=r.points[i].map((x,k)=>mix(x,r.points[j][k],t));if(apart(p,study))b=t;else a=t}const t=b,section={p:r.sections[i].p.map((x,k)=>mix(x,r.sections[j].p[k],t)),n:r.sections[i].n.map((x,k)=>mix(x,r.sections[j].n[k],t))};return {point:section.p.map((x,k)=>x+section.n[k]*r.side),section}};
+  const first=r.start&&lo>0?interp(lo-1,lo,r.start):null,last=r.end&&hi<r.points.length-1?interp(hi+1,hi,r.end):null;
+  r.points=r.points.slice(lo,hi+1);r.sections=r.sections.slice(lo,hi+1);
+  if(first&&Math.hypot(...sub(first.point,r.points[0]))>.0001){r.points.unshift(first.point);r.sections.unshift(first.section)}
+  if(last&&Math.hypot(...sub(last.point,r.points.at(-1)))>.0001){r.points.push(last.point);r.sections.push(last.section)}
+  r.dist=[0];for(let i=1;i<r.points.length;i++)r.dist.push(r.dist.at(-1)+Math.hypot(...sub(r.points[i],r.points[i-1])));
+ }
+ return lines
+}
+function railCross(a,b,c,d){
+ const u=sub(b,a),v=sub(d,c),cross2=(x,y)=>x[0]*y[1]-x[1]*y[0],den=cross2(u,v),lu=Math.hypot(...u),lv=Math.hypot(...v);
+ if(lu<.001||lv<.001||Math.abs(den)/(lu*lv)<.24)return null;const k=sub(c,a),t=cross2(k,v)/den,s=cross2(k,u)/den;
+ if(t<.00001||t>1.00001||s<.00001||s>1.00001)return null;
+ return {t,s,p:a.map((x,i)=>x+u[i]*t),sin:Math.abs(den)/(lu*lv)}
+}
+function junctionCrossings(lines,junctions){
+ const out=[];
+ for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++){
+  const A=lines[a],B=lines[b];if(A.id===B.id)continue;
+  for(let i=1;i<A.points.length;i++)for(let j=1;j<B.points.length;j++){
+   const x=railCross(A.points[i-1],A.points[i],B.points[j-1],B.points[j]);if(!x||!junctions.some(k=>Math.hypot(...sub(x.p,k.p))<3.5))continue;
+   const da=A.dist[i-1]+x.t*(A.dist[i]-A.dist[i-1]),db=B.dist[j-1]+x.s*(B.dist[j]-B.dist[j-1]);
+   if(da<.09||db<.09||A.dist.at(-1)-da<.09||B.dist.at(-1)-db<.09||out.some(y=>Math.hypot(...sub(y.p,x.p))<.07))continue;
+   const gap=Math.min(.105,.035/x.sin);A.cuts.push([da-gap,da+gap]);B.cuts.push([db-gap,db+gap]);out.push({...x,A,B,i,j})
+  }
+ }
+ return out
+}
+function railRing(r,i,t,motion=null){
+ const a=r.sections[i-1],b=r.sections[i],x=a.p.map((v,k)=>mix(v,b.p[k],t)),n=a.n.map((v,k)=>mix(v,b.n[k],t)),dist=mix(r.dist[i-1],r.dist[i],t);
+ const taper=Math.min(1,r.taperStart?Math.max(.10,dist/.48):1,r.taperEnd?Math.max(.10,(r.dist.at(-1)-dist)/.48):1);
+ const d=motion?(motion.start?dist:r.dist.at(-1)-dist):0,k=motion?Math.max(0,1-d/motion.span):0;return TRACK_PROFILE.map(([w,h])=>[x[0]+n[0]*(r.side+w*taper)+(motion?motion.shift[0]*k:0),h,x[1]+n[1]*(r.side+w*taper)+(motion?motion.shift[1]*k:0)])
+}
+function renderJunctionRail(m,r,from=0,to=r.dist.at(-1),motion=null){
+ for(let i=1;i<r.points.length;i++){
+  const a=r.dist[i-1],b=r.dist[i],d=b-a;if(d<.00001)continue;
+  let ranges=[[Math.max(a,from),Math.min(b,to)]].filter(([x,y])=>y-x>.00001);
+  for(const [x,y] of r.cuts){ranges=ranges.flatMap(([l,h])=>y<=l||x>=h?[[l,h]]:[...(x>l?[[l,x]]:[]),...(y<h?[[y,h]]:[])])}
+  for(const [l,h] of ranges){const A=railRing(r,i,(l-a)/d,motion),B=railRing(r,i,(h-a)/d,motion);
+   for(let j=0;j<TRACK_PROFILE.length;j++){const k=(j+1)%TRACK_PROFILE.length;m.quad(A[j],B[j],B[k],A[k],j===6?3.25:3)}
+   if((l>a+.00001&&Math.abs(l-from)>.00001)||(i===1&&from===0))for(let j=1;j<A.length-1;j++)m.tri(A[0],A[j+1],A[j],3);
+   if((h<b-.00001&&Math.abs(h-to)>.00001)||(i===r.points.length-1&&to===r.dist.at(-1)))for(let j=1;j<B.length-1;j++)m.tri(B[0],B[j],B[j+1],3);
+  }
+ }
+}
+// Each representative mechanism has independent state for this visit, retained across level changes.
+const pointPositions=new Map();
+let pointBuffers=new Set();
+function pointKey(j){return levels[current].level+':'+j.p.map(v=>v.toFixed(3)).join(',')}
+function preparePoint(j,g){
+ const t=j.stem,n=[-t[1],t[0]],sgn=dot(n,j.branch)>0?-1:1,p=j.A.map((x,i)=>x+n[i]*sgn*.89+t[i]*.16);
+ if(!g.seg.some(([a,b])=>distance2(...p,a,b)<1.10**2)||(g.ventRecesses||[]).some(([a,b,r])=>distance2(...p,a,b)<(r+.45)**2))return null;
+ return {p,t,n,sgn,key:pointKey(j),phase:pointPositions.get(pointKey(j))??0,target:pointPositions.get(pointKey(j))??0,parts:[],mesh:null,last:-1};
+}
+function pointRod(m,a,b,width,mat=3){
+ const v=norm(sub(b,a)),u=norm(cross(v,[0,0,1])),r=Math.hypot(...u)<.5?norm(cross(v,[1,0,0])):u,w=norm(cross(v,r));
+ const ring=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>p.map((a,i)=>a+width*.5*(r[i]*x+w[i]*y)));
+ const A=ring(a),B=ring(b);for(let i=0;i<4;i++){let k=(i+1)%4;m.quad(A[i],B[i],B[k],A[k],mat)}m.quad(A[0],A[3],A[2],A[1],mat);m.quad(B[0],B[1],B[2],B[3],mat);
+}
+function pointMechanismMesh(j,phase){
+ const s=j.point,m=new Mesh();
+ // The two tips translate together across the sleepers, tapering to zero movement at the fixed heel.
+ for(const part of s.parts){const shift=s.n.map(a=>a*s.sgn*.11*(phase-.5));renderJunctionRail(m,part.rail,part.from,part.to,{start:part.start,span:part.to-part.from,shift})}
+ const {p,t,n,sgn}=s,angle=(phase-.5)*1.47,a=Math.atan2(t[1],t[0]),pivot=[p[0],.25,p[1]],tip=[p[0]+n[0]*sgn*Math.sin(angle)*.53,.25+Math.cos(angle)*.53,p[1]+n[1]*sgn*Math.sin(angle)*.53];
+ pointRod(m,pivot,tip,.048,3);m.box(tip[0],tip[1],tip[2],.16,.055,.055,3.25,a);
+ const off=(phase-.5)*.11,mid=p.map((x,i)=>x-n[i]*sgn*(.46-off));m.box(mid[0],.074,mid[1],.94,.035,.045,3,a+Math.PI/2);
+ return m;
+}
+function clearPointBuffers(){for(const m of pointBuffers)m.free();pointBuffers.clear();for(const j of g?.trackInteractive||[]){j.point.mesh=null;j.point.last=-1}}
+function nearestPoint(){
+ if(!started||paused||ride||ventMode||historyOpen)return null;
+ let found=null,best=3.15;
+ for(const j of g.trackInteractive||[]){const s=j.point,d=Math.min(Math.hypot(player.x-s.p[0],player.z-s.p[1]),Math.hypot(player.x-j.A[0],player.z-j.A[1]));if(d<best){best=d;found=j}}
+ return found;
+}
+function throwPoints(){
+ const j=nearestPoint();if(!j)return false;const s=j.point;if(Math.abs(s.phase-s.target)>.015)return true;
+ s.target=1-s.target;pointPositions.set(s.key,s.target);
+ if(sound&&ac){noiseHit(.22,.07,1250,'bandpass');tone(235,.026,.20,'triangle',94)}
+ return true;
+}
+function drawPoints(dt){
+ for(const j of g.trackInteractive||[]){
+  const s=j.point,delta=s.target-s.phase,distance=Math.hypot(player.x-j.A[0],player.z-j.A[1]),near=distance<25;
+  if(Math.abs(delta)>.0001){const prior=s.phase;s.phase+=Math.sign(delta)*Math.min(Math.abs(delta),dt*1.85);if(Math.abs(s.target-s.phase)<.0001&&Math.abs(prior-s.target)>.0001&&!paused&&near&&sound&&ac){noiseHit(.16,.13,1720,'bandpass');tone(128,.042,.19,'triangle',62)}}
+  if(distance>94){if(s.mesh){s.mesh.free();pointBuffers.delete(s.mesh);s.mesh=null;s.last=-1}continue}
+  if(!s.mesh||Math.abs(s.phase-s.last)>.024||s.phase===s.target&&s.last!==s.phase){if(s.mesh){s.mesh.free();pointBuffers.delete(s.mesh)}s.mesh=pointMechanismMesh(j,s.phase).upload();pointBuffers.add(s.mesh);s.last=s.phase}if(s.mesh)s.mesh.draw();
+ }
+}
+
+function junctionTrackwork(m,g){
+ const plan=railJunctionPlan(g),rails=junctionRailLines(plan),crossings=junctionCrossings(rails,plan.junctions);
+ for(const j of plan.turnouts)j.point=preparePoint(j,g);
+ g.trackInteractive=plan.turnouts.filter(j=>j.point);
+ for(const rail of rails){const end=rail.dist.at(-1),span=Math.min(.95,end*.40),a=rail.start?.point?span:0,b=rail.end?.point?end-span:end;
+  if(a>0)rail.start.point.parts.push({rail,from:0,to:a,start:true});
+  if(b<end)rail.end.point.parts.push({rail,from:b,to:end,start:false});
+  renderJunctionRail(m,rail,a,b);
+ }
+ for(const x of crossings){
+  // Small base plate and flangeway gap, with a short check rail beside the opposite running rail.
+  const v=norm(sub(x.A.points[x.i],x.A.points[x.i-1])),r=[-v[1],v[0]],ang=Math.atan2(v[1],v[0]);
+  m.box(x.p[0],.038,x.p[1],.22,.025,.16,3,ang);
+  const opposite=x.A.side>0?-.60:.60,dir=norm(sub(x.A.sections[x.i].p,x.A.sections[x.i-1].p)),n=[-dir[1],dir[0]],q=x.p.map((a,i)=>a+n[i]*opposite);
+  if(g.seg.some(([a,b])=>distance2(...q,a,b)<1.0))m.box(q[0],.081,q[1],.48,.045,.035,3,ang);
+ }
+ g.trackJunctions=plan.junctions;g.trackTurnouts=plan.turnouts;
+ for(const j of plan.junctions){
+  const v=j.axis,r=[-v[1],v[0]],ang=Math.atan2(v[1],v[0]);
+  // Longer sleepers set across the principal line, within the existing rock envelope.
+  for(const d of [-1.08,-.54,0,.54,1.08]){
+   const p=j.p.map((x,i)=>x+v[i]*d);let half=.70;
+   const safe=(s)=>g.seg.some(([a,b])=>distance2(...p.map((x,i)=>x+r[i]*s),a,b)<1.22**2);
+   if(safe(-half)&&safe(half)){m.box(p[0],.025,p[1],.16,.074,half*2,20,ang);g.sleepers.push({x:p[0],z:p[1],width:.16,rot:ang})}
+  }
+  if(j.kind!=='turnout'||!j.point)continue;
+  const {p,t}=j.point,a=Math.atan2(t[1],t[0]);m.box(p[0],.065,p[1],.32,.12,.22,3,a);m.box(p[0],.20,p[1],.15,.23,.16,3,a);
+ }
+ return {plan,rails,crossings}
+}
+
+// Representative service pipework, not a survey of historical pipe positions.
+// Static, shared-ring steel tubes; no changes to the mine or railway geometry.
+const PIPE_Y=2.08, PIPE_R=.055, PIPE_SIDE=.84, PIPE_SIDES=8;
+function pipeClear(g,p){
+ if(Math.hypot(...sub(p,g.landing))<2.65)return false;
+ if((g.ventRecesses||[]).some(([a,b,r])=>distance2(...p,a,b)<(r+.28)**2))return false;
+ if(g.ventDoorBlocked&&Math.hypot(...sub(p,xz(ventData.door)))<1.55)return false;
+ // Extra wall clearance for irregular rock, especially near the ceiling.
+ return g.seg.some(([a,b])=>distance2(...p,a,b)<(WIDTH-.30)**2);
+}
+function pipeSegmentClear(g,a,b){
+ const l=Math.hypot(...sub(b,a)),n=Math.max(1,Math.ceil(l/.24));
+ for(let i=0;i<=n;i++)if(!pipeClear(g,along(a,b,i/n)))return false;
+ return true;
+}
+function pipeProjection(p,a,b){
+ const d=sub(b,a),den=dot(d,d),t=den?clamp(dot(sub(p,a),d)/den,0,1):0;
+ return {p:along(a,b,t),t,u:norm(d)};
+}
+function pipeLength(p){return p.slice(1).reduce((sum,b,i)=>sum+Math.hypot(...sub(b,p[i])),0)}
+function pipeDistinct(p){return p.filter((a,i)=>!i||Math.hypot(...sub(a,p[i-1]))>.015)}
+function pipeRound(p){
+ const out=[p[0]];
+ for(let i=1;i<p.length-1;i++){
+  const a=p[i-1],b=p[i],c=p[i+1],u=norm(sub(b,a)),v=norm(sub(c,b)),angle=Math.acos(clamp(dot(u,v),-1,1));
+  const trim=Math.min(.43,Math.hypot(...sub(b,a))*.32,Math.hypot(...sub(c,b))*.32);
+  if(angle<.08||angle>2.85||trim<.025){out.push(b);continue}
+  const A=b.map((x,k)=>x-u[k]*trim),B=b.map((x,k)=>x+v[k]*trim),n=Math.max(3,Math.ceil(angle/.24));
+  for(let j=0;j<=n;j++){const t=j/n;out.push(A.map((x,k)=>(1-t)**2*x+2*t*(1-t)*b[k]+t*t*B[k]))}
+ }
+ out.push(p.at(-1));return pipeDistinct(out)
+}
+function pipeOffset(g,path,side){
+ return path.map((p,i)=>{
+  const a=path[i-1]||p,b=path[i+1]||p,u=norm(sub(p,a)),v=norm(sub(b,p));
+  const n1=[-u[1],u[0]],n2=[-v[1],v[0]],n=i===0?n2:i===path.length-1?n1:norm(n1.map((x,k)=>x+n2[k]));
+  const factor=(i===0||i===path.length-1)?1:Math.min(1.22,1/Math.max(.6,dot(n,n2)));
+  for(const scale of [1,.8,.55,.25,0]){
+   const q=p.map((x,k)=>x+n[k]*side*PIPE_SIDE*factor*scale);if(pipeClear(g,q))return q
+  }
+  // Preserve original clipping at protected station/vent zones.
+  return p.map((x,k)=>x+n[k]*side*PIPE_SIDE)
+ })
+}
+function pipePlan(g){
+ const paths=railPaths(g.seg).sort((a,b)=>pipeLength(b)-pipeLength(a)),runs=[],tees=[];
+ const key=p=>p.map(x=>Math.round(x*1000)).join(',');
+ function attachment(node,end,accepted){
+  let best=null;const k=key(node);
+  for(const run of accepted){if(!run.nodes.has(k))continue;
+   for(let i=1;i<run.p.length;i++){
+    const q=pipeProjection(node,run.p[i-1],run.p[i]);
+    if(Math.hypot(...sub(q.p,node))>1.55||!pipeSegmentClear(g,end,q.p))continue;
+    const d=Math.hypot(...sub(q.p,end))+.4*Math.hypot(...sub(q.p,node));
+    if(!best||d<best.d)best={...q,d,run}
+   }
+  }
+  return best;
+ }
+ // Clip straight or curved runs only at protected fixtures or where the tube
+ // would intersect rock. Keep continuous rings through every valid bend.
+ function clip(points){
+  const out=[];let active=[];
+  function flush(){if(active.length>1&&pipeLength(active)>.32)out.push(pipeDistinct(active));active=[]}
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],d=Math.hypot(...sub(b,a));
+   if(d<.015)continue;
+   if(pipeSegmentClear(g,a,b)){if(!active.length)active.push(a);active.push(b);continue}
+   const n=Math.max(1,Math.ceil(d/.22));
+   for(let j=0;j<n;j++){const A=along(a,b,j/n),B=along(a,b,(j+1)/n);if(pipeSegmentClear(g,A,B)){if(!active.length)active.push(A);active.push(B)}else flush()}
+  }
+  flush();return out
+ }
+ for(const path of paths){
+  let best=null;
+  for(const side of [-1,1]){
+   const p=pipeDistinct(pipeOffset(g,path,side));if(p.length<2)continue;
+   const start=attachment(path[0],p[0],runs),end=attachment(path.at(-1),p.at(-1),runs);
+   const q=p.slice();if(start){if(Math.hypot(...sub(q[0],start.p))<.15)q[0]=start.p;else q.unshift(start.p)}
+   if(end){if(Math.hypot(...sub(q.at(-1),end.p))<.15)q[q.length-1]=end.p;else q.push(end.p)}
+   const rounded=pipeRound(pipeDistinct(q)),clipped=clip(rounded);
+   const total=clipped.reduce((n,p)=>n+pipeLength(p),0);
+   // Prefer the longest safe route and the side requiring shorter junction tails.
+   const score=total+(start?1.2-.6*start.d:0)+(end?1.2-.6*end.d:0)-clipped.length*.20;
+   if(!best||score>best.score)best={score,clipped,start,end};
+  }
+  if(!best)continue;
+  const nodes=new Set(path.map(key));
+  for(const p of best.clipped){
+   const run={p,nodes};runs.push(run);
+   for(const [j,q,other] of [[best.start,p[0],p[1]],[best.end,p.at(-1),p.at(-2)]]){
+    if(!j||Math.hypot(...sub(j.p,q))>.025)continue;
+    const v=norm(sub(other,q));
+    tees.push({p:q,u:j.u,v}); 
+   }
+  }
+ }
+ // Where independent service runs cross, represent a cast cross fitting.
+ // These are illustrative pipe connections, not new surveyed tunnel links.
+ const crosses=[];
+ for(let i=0;i<runs.length;i++)for(let j=i+1;j<runs.length;j++){
+  const A=runs[i].p,B=runs[j].p;
+  for(let a=1;a<A.length;a++)for(let b=1;b<B.length;b++){
+   const p=A[a-1],q=B[b-1],u=sub(A[a],p),v=sub(B[b],q),d=sub(q,p),det=u[0]*v[1]-u[1]*v[0];
+   if(Math.abs(det)<1e-7)continue;
+   const t=(d[0]*v[1]-d[1]*v[0])/det,k=(d[0]*u[1]-d[1]*u[0])/det;
+   if(t<.0001||t>.9999||k<.0001||k>.9999)continue;
+   const x=along(p,A[a],t);
+   if(tees.some(s=>Math.hypot(...sub(s.p,x))<.18)||crosses.some(s=>Math.hypot(...sub(s.p,x))<.18))continue;
+   crosses.push({p:x,u:norm(u),v:norm(v)});
+  }
+ }
+ return {runs,tees,crosses};
+}
+function pipeSweep(m,p,r=PIPE_R,mat=3,cap=true){
+ const rings=p.map((q,i)=>{
+  const a=p[i-1]||q,b=p[i+1]||q,u=norm(sub(q,a)),v=norm(sub(b,q)),t=i===0?v:i===p.length-1?u:norm(u.map((x,k)=>x+v[k]));
+  const side=[-t[1],t[0]],ring=[],normals=[];
+  for(let j=0;j<PIPE_SIDES;j++){const k=j*Math.PI*2/PIPE_SIDES,n=[side[0]*Math.cos(k),Math.sin(k),side[1]*Math.cos(k)];normals.push(n);ring.push([q[0]+r*n[0],PIPE_Y+r*n[1],q[1]+r*n[2]])}
+  return {ring,normals,t};
+ });
+ for(let i=1;i<rings.length;i++){const a=rings[i-1],b=rings[i];for(let j=0;j<PIPE_SIDES;j++){const k=(j+1)%PIPE_SIDES;m.quadN(a.ring[j],b.ring[j],b.ring[k],a.ring[k],mat,a.normals[j],b.normals[j],b.normals[k],a.normals[k])}}
+ if(cap)for(const [r,sgn] of [[rings[0],-1],[rings.at(-1),1]]){const n=[r.t[0]*sgn,0,r.t[1]*sgn];for(let j=1;j<PIPE_SIDES-1;j++)m.tri(r.ring[0],r.ring[j],r.ring[j+1],mat,n)}
+}
+function pipeFitting(m,p,v,len=.13,r=.072,mat=3.25){
+ const a=p.map((x,k)=>x-v[k]*len/2),b=p.map((x,k)=>x+v[k]*len/2);
+ pipeSweep(m,[a,b],r,mat);
+}
+function renderServicePipes(m,g){
+ const plan=pipePlan(g);
+ for(const run of plan.runs){
+  pipeSweep(m,run.p);
+  let dist=0,nextCollar=4.5,nextBracket=2.5;
+  for(let i=1;i<run.p.length;i++){
+   const a=run.p[i-1],b=run.p[i],len=Math.hypot(...sub(b,a)),u=norm(sub(b,a));if(len<.015)continue;
+   function places(next,spacing,fn){while(next<=dist+len){const f=(next-dist)/len;if(f>=.12/len&&f<=1-.12/len)fn(along(a,b,f),u);next+=spacing}return next}
+   nextCollar=places(nextCollar,8.5,(p,v)=>{if(![...plan.tees,...plan.crosses].some(j=>Math.hypot(...sub(j.p,p))<.35))pipeFitting(m,p,v)});
+   nextBracket=places(nextBracket,5.0,(p,v)=>{
+    // High stopes have no ordinary roof close enough to hang from.
+    if(stopeRise(g,...p)>.30||nearShellCleanup(g,...p,1.4)||[...plan.tees,...plan.crosses].some(j=>Math.hypot(...sub(j.p,p))<.45)||(g.pipeTimberSites||[]).some(t=>Math.hypot(...sub(t,p))<1.45))return;
+    pipeFitting(m,p,v,.075,.069,3);
+    // Slender hanger to the irregular roof, not a heavy square timber post.
+    m.box(p[0],2.49,p[1],.035,.73,.035,3);m.box(p[0],2.78,p[1],.14,.055,.10,3,Math.atan2(v[1],v[0]));
+   });
+   dist+=len;
+  }
+ }
+ for(const j of plan.tees){
+  // Enlarged through-body and branch socket give a legible cast tee.
+  pipeFitting(m,j.p,j.u,.19,.086,3);
+  const q=j.p.map((x,k)=>x+j.v[k]*.088);pipeFitting(m,q,j.v,.16,.077,3.25)
+ }
+ for(const j of plan.crosses){
+  pipeFitting(m,j.p,j.u,.24,.086,3);
+  pipeFitting(m,j.p,j.v,.24,.086,3);
+ }
+ return plan;
+}
+
+function railAndTimber(m,g){
+ g.sleepers=[];g.pipeTimberSites=[];junctionTrackwork(m,g);
+ // Illustrative light rail only along sufficiently separated mapped routes;
+ // placement is procedural, not evidence of exact rail or timber layout.
+ const seen=new Set();
+ for(let [a,b] of g.seg){const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<.2)continue;const v=[(b[0]-a[0])/d,(b[1]-a[1])/d],r=[-v[1],v[0]],ang=Math.atan2(v[1],v[0]);
+ const c=along(a,b,.5);
+ 
+
+ const count=Math.max(1,Math.round(d/.82));for(let j=0;j<count;j++){const t=(j+.5)/count,pt=along(a,b,t);const key=Math.round(pt[0]*1.5)+':'+Math.round(pt[1]*1.5);if(seen.has(key)||g.trackJunctions.some(q=>Math.hypot(...sub(pt,q.p))<1.26))continue;seen.add(key);let width=.13+.035*timberSeed(pt[0],0,pt[1]),rot=ang+.035*Math.sin(pt[0]*5+pt[1]);m.box(pt[0],.025,pt[1],width,.074,1.0,20,rot);g.sleepers.push({x:pt[0],z:pt[1],width,rot})}
+ // Timber sets at 8m intervals in straight drives, excluding cramped junctions.
+ if(d>3.5){let n=Math.floor(d/7.5);for(let j=0;j<n;j++){const pt=along(a,b,(j+.5)/Math.max(n,1));if(Math.hypot(pt[0]-g.landing[0],pt[1]-g.landing[1])<5||g.ventRecesses&&ventLayout.some(r=>Math.hypot(pt[0]-r.foot[0],pt[1]-r.foot[1])<1.9))continue;let isolated=true;for(let [aa,bb] of g.seg){if(aa===a&&bb===b)continue;if(distance2(pt[0],pt[1],aa,bb)<2.3){isolated=false;break}}if(!isolated||nearShellCleanup(g,pt[0],pt[1],1.8))continue;g.pipeTimberSites.push(pt);for(let t of [-1.13,1.13]){let bx=pt[0]+r[0]*t,bz=pt[1]+r[1]*t;roughTimber(m,[bx,-.035,bz],[bx-r[0]*t*.035,2.54,bz-r[1]*t*.035],.23,.22)}
+ timberCross(m,pt,r,1.25,2.47,.25,.23);
+ for(let side of [-1,1]){let bx=pt[0]+r[0]*side*1.13,bz=pt[1]+r[1]*side*1.13;roughTimber(m,[bx,2.12,bz],[bx-r[0]*side*.31,2.50,bz-r[1]*side*.31],.145,.13)}}}
+ }
+ renderServicePipes(m,g);
+}
+const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
+function numberSign(m,num,x,y,z,rot=0,scale=1){let str=String(num),c=Math.cos(rot),s=Math.sin(rot),wid=(str.length*4+1)*.075*scale;function point(u,v){return [x+c*u,y+v,z+s*u]}
+ m.box(x,y,z,wid,.52*scale,.055*scale,2,rot);
+ for(let k=0;k<str.length;k++)for(let j=0;j<15;j++){if(digits[+str[k]][j]!=='1')continue;let u=((k*4+j%3)-(str.length*4-2)/2)*.073*scale,v=(2-Math.floor(j/3))*.072*scale;
+ for(let side of [-1,1]){let pt=point(u,v);m.box(pt[0]-s*.032*side*scale,pt[1],pt[2]+c*.032*side*scale,.0725*scale,.0715*scale,.012,7,rot)}
+ }}
+function addStation(m,g,level){
+ const [x,z]=g.landing,v=g.heading,r=[-v[1],v[0]],angle=Math.atan2(v[1],v[0]);
+ // Cage facade at the historical landing; geometry and fittings illustrative.
+ const cx=x-v[0]*1.03,cz=z-v[1]*1.03;
+ m.box(cx,.08,cz,1.15,.16,1.45,3,angle);
+ m.box(cx,2.47,cz,1.18,.18,1.45,3,angle);
+ for(let u of [-.62,.62])for(let t of [-.66,.66])m.box(cx+v[0]*u+r[0]*t,1.28,cz+v[1]*u+r[1]*t,.075,2.42,.075,3);
+ for(let t of [-.58,-.29,0,.29,.58])m.box(cx-v[0]*.57+r[0]*t,1.27,cz-v[1]*.57+r[1]*t,.055,2.22,.055,3);
+ m.box(cx,1.24,cz,1.18,.09,.07,3,angle);
+ let lx=x+r[0]*1.66,lz=z+r[1]*1.66;m.box(lx,2.17,lz,.16,.28,.16,5);m.box(lx,2.36,lz,.25,.08,.25,3);
+ // timber lintel, deliberately illustrative
+ timberCross(m,[x,z],r,1.64,2.46,.25,.22);
+ numberSign(m,level,x-v[0]*.78,2.08,z-v[1]*.78,angle+Math.PI/2,.92);
+ if(level===8){const tx=x-r[0]*1.12+v[0]*.25,tz=z-r[1]*1.12+v[1]*.25;g.prop={x:tx,z:tz,r:.45};
+  m.box(tx,.30,tz,.92,.13,.72,3,angle);m.box(tx,.58,tz,.85,.12,.63,3,angle);
+  for(let sign of [-1,1]){m.box(tx+r[0]*sign*.32,.56,tz+r[1]*sign*.32,.84,.50,.075,3,angle);m.box(tx+v[0]*sign*.40,.56,tz+v[1]*sign*.40,.08,.50,.70,3,angle)}
+  for(let a of [-.27,.27])for(let b of [-.30,.30]){const xx=tx+v[0]*a+r[0]*b,zz=tz+v[1]*a+r[1]*b;let sides=12,ax=r,rad=.14;
+   function w(t,k){return [xx+v[0]*Math.cos(t)*rad+ax[0]*k,.18+Math.sin(t)*rad,zz+v[1]*Math.cos(t)*rad+ax[1]*k]}
+   for(let k=0;k<sides;k++){let t=k*TAU/sides,t2=(k+1)*TAU/sides;m.quad(w(t,-.045),w(t2,-.045),w(t2,.045),w(t,.045),3);m.tri([xx-ax[0]*.045,.18,zz-ax[1]*.045],w(t2,-.045),w(t,-.045),3);m.tri([xx+ax[0]*.045,.18,zz+ax[1]*.045],w(t,.045),w(t2,.045),3)}
+  }
+ }
+}
+
+// AI-generated photographic-style miner; four camera angles with alternating steps.
+// The figure is a depth-tested 2.5D sprite, not an identified miner or a 3D body.
+let showMiners=true,miners=[],minerMesh=null,minerStep=0;
+$('minersToggle').onclick=()=>{showMiners=!showMiners;$('minersToggle').textContent=showMiners?'Miners on':'Miners off';$('minersToggle').setAttribute('aria-pressed',String(showMiners));};
+function getPatrol(level,g){
+ let best=null,bd=Infinity;for(let line of level.lines){let p=line.points.map(xz),d0=Math.hypot(p[0][0]-g.landing[0],p[0][1]-g.landing[1]),d1=Math.hypot(p.at(-1)[0]-g.landing[0],p.at(-1)[1]-g.landing[1]);if(Math.min(d0,d1)<bd){bd=Math.min(d0,d1);best=d0<d1?p:p.reverse()}}
+ if(!best||best.length<2)return null;
+ let pts=[best[0]],s=[0];for(let i=1;i<best.length;i++){let d=Math.hypot(best[i][0]-pts.at(-1)[0],best[i][1]-pts.at(-1)[1]);if(d>.05){pts.push(best[i]);s.push(s.at(-1)+d)}}
+ return {pts,s,length:s.at(-1)}
+}
+function samplePatrol(path,d){let s=clamp(d,0,path.length),i=1;while(i<path.s.length-1&&s>path.s[i])i++;let len=path.s[i]-path.s[i-1],t=len?(s-path.s[i-1])/len:0;return along(path.pts[i-1],path.pts[i],clamp(t,0,1))}
+function sampleTangent(path,d){return norm(sub(samplePatrol(path,d+.48),samplePatrol(path,d-.48)))}
+
+// One real, GPU-skinned 3D character. Meshy CC BY 4.0 source; local geometry reduction,
+// photographic concept projection and representative rear colours. No external dependencies.
+let rigMiner=null;
+function minerBytes(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function minerTyped(s,C){return new C(minerBytes(s).buffer)}
+function minerQmul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
+function minerAxis(axis,a){const s=Math.sin(a/2);return [axis[0]*s,axis[1]*s,axis[2]*s,Math.cos(a/2)]}
+function minerTR(q,t){const [x,y,z,w]=q,xx=x*x,yy=y*y,zz=z*z;
+ return new Float32Array([1-2*(yy+zz),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(xx+zz),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(xx+yy),0,t[0],t[1],t[2],1])
+}
+function minerPose(man){
+ const t=man.phase||0,breath=Math.sin(t*1.72),sway=Math.sin(t*.67+.5),turn=man.headYaw||0,pose=[],matrices=new Float32Array(rigAsset.bones.length*16);
+ const add3=(a,b)=>a.map((v,i)=>v+b[i]),sub3=(a,b)=>a.map((v,i)=>v-b[i]),scale3=(a,s)=>a.map(v=>v*s),dot3=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+ const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit3=a=>scale3(a,1/Math.max(1e-8,Math.hypot(...a))),pos=m=>[m[12],m[13],m[14]],col=(m,i)=>[m[4*i],m[4*i+1],m[4*i+2]];
+ const matrix=(p,x,y,z)=>new Float32Array([...x,0,...y,0,...z,0,...p,1]);
+ const point=(m,p)=>add3(pos(m),add3(scale3(col(m,0),p[0]),add3(scale3(col(m,1),p[1]),scale3(col(m,2),p[2]))));
+ // Rotate a rest-frame bone to the solved direction, preserving its natural roll.
+ function alignBone(m,origin,dir){
+  const y=unit3(dir),old=col(m,1),v=cross3(old,y),d=clamp(dot3(old,y),-1,1);
+  const rotate=a=>d>-.9999?add3(a,add3(cross3(v,a),scale3(cross3(v,cross3(v,a)),1/(1+d)))):scale3(a,-1);
+  const x=unit3(rotate(col(m,0))),z=unit3(cross3(x,y));
+  return matrix(origin,unit3(cross3(y,z)),y,z);
+ }
+ // Fixed pocket targets attached to the hips, with elbows beside the torso rather than tucked behind it.
+ // The two-bone solution keeps the original humerus and forearm lengths.
+ function armTargets(shoulder,sign,l1,l2){
+  const hip=pose[0],wrist=point(hip,[sign*.119,sign===1?.058:.044,sign===1?.082:.061]),d=sub3(wrist,shoulder),dist=Math.min(Math.hypot(...d),l1+l2-.002),axis=unit3(d);
+  const pole=[sign*.70,-.24,-.40],bend=unit3(sub3(pole,scale3(axis,dot3(pole,axis))));
+  const along=(l1*l1-l2*l2+dist*dist)/(2*dist),out=Math.sqrt(Math.max(0,l1*l1-along*along));
+  return {elbow:add3(shoulder,add3(scale3(axis,along),scale3(bend,out))),wrist:add3(shoulder,scale3(axis,dist))};
+ }
+ let targets={};
+ for(let i=0;i<rigAsset.bones.length;i++){
+  const b=rigAsset.bones[i],name=b.name;let q=b.q.slice(),trans=b.t.slice();
+  const rot=(axis,angle)=>{q=minerQmul(minerAxis(b.axes[axis],angle),q)};
+  if(name==='Hips'){trans[0]+=.009+.004*sway;trans[1]-=.004;rot(2,-.012);}
+  if(name==='LeftUpLeg'){rot(2,.045);rot(0,.008);}
+  if(name==='RightUpLeg'){rot(2,-.037);rot(0,-.015);}
+  if(name==='LeftLeg')rot(2,-.028);
+  if(name==='RightLeg')rot(2,.025);
+  if(name==='Spine1'){rot(2,.018*sway-.012);rot(0,.012*breath)}
+  if(name==='Spine2'){rot(0,-.011*breath);rot(1,.025*sway+turn*.10)}
+  if(name==='Neck'){rot(1,turn*.21);rot(0,.018*Math.sin(t*.96))}
+  if(name==='Head'){rot(1,turn*.69);rot(0,.028*Math.sin(t*.89));rot(2,.015*sway)}
+  const local=minerTR(q,trans);let m=b.parent<0?local:mul(pose[b.parent],local);
+  let sign=name.startsWith('Left')?1:-1;
+  if(name==='LeftArm'||name==='RightArm'){
+   const shoulder=pos(m),target=armTargets(shoulder,sign,Math.hypot(...rigAsset.bones[i+1].t),Math.hypot(...rigAsset.bones[i+2].t));targets[sign]=target;
+   m=alignBone(m,shoulder,sub3(target.elbow,shoulder));
+  }else if(name==='LeftForeArm'||name==='RightForeArm'){
+   const target=targets[sign];m=alignBone(m,target.elbow,sub3(target.wrist,target.elbow));
+  }else if(name==='LeftHand'||name==='RightHand'){
+   const target=targets[sign];
+   // Fingers down inside the jacket pocket, palm turned toward the body.
+   const y=unit3([-sign*.08,-.61,-.79]),x0=[0,0,sign],x=unit3(sub3(x0,scale3(y,dot3(x0,y))));
+   m=matrix(target.wrist,x,y,unit3(cross3(x,y)));
+  }
+  pose[i]=m;matrices.set(mul(m,rigMiner.bind.subarray(i*16,i*16+16)),i*16);
+ }
+ return {matrices,pose}
+}
+function rigMinerSetup(){
+ const rv=`
+ attribute vec3 aPosition,aShape,aNorm,aBase;attribute vec4 aJoint,aWeight;
+ uniform mat4 uBones[28],uVP;uniform vec2 uFacing;uniform vec3 uOrigin;uniform float uScale;
+ varying vec3 vWorld,vNormal,vRest,vRestNorm,vBase;
+ void main(){vec4 w=aWeight/max(dot(aWeight,vec4(1.)),.0001);
+ mat4 sk=uBones[int(aJoint.x)]*w.x+uBones[int(aJoint.y)]*w.y+uBones[int(aJoint.z)]*w.z+uBones[int(aJoint.w)]*w.w;
+ vec3 p=(sk*vec4(aShape,1.)).xyz;vec3 n=(sk*vec4(aNorm,0.)).xyz;
+ // A stockier labourer's silhouette: broad back/chest, slightly fuller legs,
+ // natural neck transition and unchanged head/height. Shape applied after skinning.
+ float torso=smoothstep(.72,1.12,p.y)*(1.-smoothstep(1.46,1.63,p.y));
+ float limbs=smoothstep(.10,.30,p.y)*(1.-smoothstep(.92,1.13,p.y));
+ float broad=1.+.17*torso+.08*limbs;float deep=1.+.13*torso+.06*limbs;
+ p.x*=broad;p.z*=deep;n.x/=broad;n.z/=deep;p*=uScale;
+ vWorld=uOrigin+vec3(p.x*uFacing.y+p.z*uFacing.x,p.y,-p.x*uFacing.x+p.z*uFacing.y);
+ vNormal=vec3(n.x*uFacing.y+n.z*uFacing.x,n.y,-n.x*uFacing.x+n.z*uFacing.y);
+ vRest=aPosition;vRestNorm=aNorm;vBase=aBase;gl_Position=uVP*vec4(vWorld,1.);
+ }`;
+ const rf=`
+ precision mediump float;
+ varying vec3 vWorld,vNormal,vRest,vRestNorm,vBase;uniform vec3 uEye,uForward,uStation;uniform float uLamp,uTextureReady;uniform sampler2D uPortrait;
+ float grainHash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ float grain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(grainHash(i),grainHash(i+vec3(1,0,0)),f.x),mix(grainHash(i+vec3(0,1,0)),grainHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(grainHash(i+vec3(0,0,1)),grainHash(i+vec3(1,0,1)),f.x),mix(grainHash(i+vec3(0,1,1)),grainHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ void main(){
+ vec3 n=normalize(vNormal),rn=normalize(vRestNorm),delta=vWorld-uEye;float d=max(length(delta),.15);vec3 ray=delta/d;
+ vec2 uv=vec2((506.+vRest.x*785.)/1024.,1.-(1510.-vRest.y*785.)/1536.);
+ vec3 photo=texture2D(uPortrait,uv).rgb;
+ float front=smoothstep(-.12,.66,rn.z)*uTextureReady;float detail=.70+.24*grain(vRest*19.)+.24*grain(vRest*83.)+.10*grain(vRest*191.);
+ vec3 base=mix(vBase*detail,photo,front);
+ // Local hair-fringe retouch: suppress pale background projected onto the curls behind the right ear.
+ float fringe=1.-smoothstep(.68,1.12,length((vRest-vec3(-.079,1.689,.016))/vec3(.028,.036,.032)));
+ vec3 hair=vec3(.155,.112,.079)*detail;
+ base=mix(base,hair,fringe);
+ float fac=max(0.,dot(n,-ray));float cone=smoothstep(.62,.965,dot(ray,uForward));float beam=uLamp*cone*(.28+.72*fac)*1.75/(1.+d*.14+d*d*.05);
+ float station=.32/(1.+dot(vWorld-uStation,vWorld-uStation)*.25);
+ vec3 col=base*(.20+beam*vec3(1.05,.97,.85)+station*vec3(1.18,.87,.61));
+ col=mix(col,vec3(.009,.013,.014),1.-exp(-d*.037));gl_FragColor=vec4(clamp(col,0.,1.),1.);
+ }`;
+ let p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,rv));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,rf));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ let r={program:p,a:{},u:{},buffers:{},bind:minerTyped(rigAsset.bind,Float32Array),textureReady:false};
+ for(const k of ['aPosition','aShape','aNorm','aBase','aJoint','aWeight'])r.a[k]=gl.getAttribLocation(p,k);
+ for(const k of ['uBones','uVP','uFacing','uOrigin','uScale','uEye','uForward','uStation','uLamp','uTextureReady','uPortrait'])r.u[k]=gl.getUniformLocation(p,k==='uBones'?'uBones[0]':k);
+ for(const [k,data] of Object.entries({aPosition:minerTyped(rigAsset.pos,Float32Array),aShape:minerTyped(rigAsset.shape,Float32Array),aNorm:minerTyped(rigAsset.normal,Int16Array),aBase:minerBytes(rigAsset.colour),aJoint:minerBytes(rigAsset.joints),aWeight:minerBytes(rigAsset.weights)})){
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);r.buffers[k]=b;
+ }
+ r.indices=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.indices);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,minerTyped(rigAsset.indices,Uint16Array),gl.STATIC_DRAW);
+ r.texture=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([88,76,65]));
+ for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
+ for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);
+ const portrait=new Image();portrait.onload=()=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,portrait);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE0);r.textureReady=true};portrait.src=rigAsset.texture;
+ return r
+}
+try{rigMiner=rigMinerSetup()}catch(e){console.warn('3D miner unavailable; original renderer retained',e)}
+function drawRigMiner(man,vp,eye,dir,station){
+ if(!rigMiner||!man)return;
+ const r=rigMiner,u=r.u,a=r.a;const pose=minerPose(man);gl.useProgram(r.program);
+ gl.uniformMatrix4fv(u.uVP,false,vp);gl.uniformMatrix4fv(u.uBones,false,pose.matrices);gl.uniform2fv(u.uFacing,man.f);
+ gl.uniform3fv(u.uOrigin,[man.x,floorY(man.x,man.z)-rigAsset.minimum+.012,man.z]);gl.uniform1f(u.uScale,(man.height||1.72)/rigAsset.height);
+ gl.uniform3fv(u.uEye,eye);gl.uniform3fv(u.uForward,dir);gl.uniform3fv(u.uStation,station);gl.uniform1f(u.uLamp,lamp?1:0);gl.uniform1f(u.uTextureReady,r.textureReady?1:0);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.uniform1i(u.uPortrait,3);
+ for(const [k,c,type,normalized] of [['aPosition',3,gl.FLOAT,false],['aShape',3,gl.FLOAT,false],['aNorm',3,gl.SHORT,true],['aBase',3,gl.UNSIGNED_BYTE,true],['aJoint',4,gl.UNSIGNED_BYTE,false],['aWeight',4,gl.UNSIGNED_BYTE,true]]){
+  gl.bindBuffer(gl.ARRAY_BUFFER,r.buffers[k]);gl.enableVertexAttribArray(a[k]);gl.vertexAttribPointer(a[k],c,type,normalized,0,0)
+ }
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.indices);gl.drawElements(gl.TRIANGLES,rigAsset.count,gl.UNSIGNED_SHORT,0);
+ for(const k of Object.keys(a))gl.disableVertexAttribArray(a[k]);gl.activeTexture(gl.TEXTURE0);gl.useProgram(program);
+}
+
+function initMiners(level,g){
+ let path=getPatrol(level,g);if(!path||path.length<5)return [];
+ let lo=1.75,hi=Math.min(path.length-1.25,55);if(hi-lo<2)return [];
+ const portrait=rigMiner&&level.level===4?0:-1;
+ if(portrait>=0){
+  // Select a safe standing spot beside this traced route on each new visit.
+  const candidates=[];
+  for(const s of [6,8,10.5,14,18,23,28].map(s=>Math.min(hi,s))){
+   const pt=samplePatrol(path,s),t=sampleTangent(path,s),side=[-t[1],t[0]];
+   for(const lane of [.72,-.72,.57,-.57]){
+    const x=pt[0]+side[0]*lane,z=pt[1]+side[1]*lane;
+    if(Math.hypot(x-g.landing[0],z-g.landing[1])<4.5||!inside(g,x,z,.50))continue;
+    const cam=[x-t[0]*2.2,z-t[1]*2.2];
+    if(!inside(g,...cam,PLAYER))continue;
+    if([.2,.4,.6,.8].some(f=>!inside(g,mix(x,cam[0],f),mix(z,cam[1],f),0)))continue;
+    candidates.push({path,lo,hi,s,portrait,stationary:true,height:1.72,x,z,lane,light:[0,0,0],f:[-t[0],-t[1]],walk:false,phase:Math.random()*6,stepMark:0,wait:0,dir:-1,headYaw:0});
+   }
+  }
+  if(candidates.length)return [candidates[Math.floor(Math.random()*candidates.length)]];
+ }
+ // A single miner rather than a stream of repeated characters.
+ return [{path,lo,hi,s:Math.max(lo,Math.min(hi-.15,8.8+(level.level-8)*1.2)),dir:-1,phase:0,lane:-.68,light:[0,0,0],x:0,z:0,wait:0,walk:true,stepMark:0,f:[0,-1]}];
+}
+function advanceMiners(dt){
+ for(let man of miners){
+  if(man.stationary){
+   man.walk=false;const dx=player.x-man.x,dz=player.z-man.z,d=Math.hypot(dx,dz);
+   if(!paused&&started){man.phase+=dt;
+    let turn=0;if(d<7&&d>.48){const want=[dx/d,dz/d],front=man.f[0]*want[0]+man.f[1]*want[1],right=man.f[1]*want[0]-man.f[0]*want[1];
+     const a=Math.atan2(right,front);turn=clamp(a,-.78,.78);
+     if(Math.abs(a)>.79){const step=Math.sign(a)*Math.min(Math.abs(a)-.79,dt*.65),c=Math.cos(step),s=Math.sin(step);man.f=[man.f[0]*c+man.f[1]*s,man.f[1]*c-man.f[0]*s]}
+    }
+    man.headYaw=mix(man.headYaw||0,turn,clamp(dt*2.2,0,1));
+   }continue
+  }
+  let path=man.path,old=man.s;man.walk=man.wait<=0;
+  if(!paused&&started){
+   if(man.wait>0){man.wait-=dt}
+   else{man.s+=man.dir*.83*dt;
+    if(man.s<=man.lo){man.s=man.lo;man.dir=1;man.wait=4.5}
+    else if(man.s>=man.hi){man.s=man.hi;man.dir=-1;man.wait=24+(levels[current].level%4)*4}
+    man.phase+=Math.abs(man.s-old);
+   }
+  }
+  let pt=samplePatrol(path,man.s),t=sampleTangent(path,man.s),side=[-t[1],t[0]],want=man.dir*.70;
+  let to=[player.x-pt[0],player.z-pt[1]],long=to[0]*t[0]+to[1]*t[1],lat=to[0]*side[0]+to[1]*side[1];
+  if(Math.abs(long)<1.8&&Math.abs(lat-want)<.66&&lat*want>0)want=-Math.sign(want)*.70;
+  man.lane=mix(man.lane,want,clamp(dt*3.2,0,1));let x=pt[0]+side[0]*man.lane,z=pt[1]+side[1]*man.lane;
+  if(!inside(g,x,z,.34)){x=pt[0]+side[0]*man.lane*.58;z=pt[1]+side[1]*man.lane*.58}
+  man.x=x;man.z=z;man.f=[t[0]*man.dir,t[1]*man.dir];
+  let step=Math.floor(man.phase/.53);
+  if(step!==man.stepMark){
+   man.stepMark=step;
+   if(showMiners&&actorsReady&&started&&!paused&&!ride&&sound&&ac){
+    let sideFoot=step%2?1:-1;
+    playFootstep(x-man.f[1]*sideFoot*.12,z+man.f[0]*sideFoot*.12,'miner',sideFoot,false);
+   }
+  }
+ }
+}
+const PHOTO_CELLS=[{"uv":[0.048828125,0.5113636363636364,0.201171875,0.9886363636363636],"aspect":0.4642857142857143,"lamp":[0.085998445998446,0.3177526581346499]},{"uv":[0.271484375,0.5113636363636364,0.4775390625,0.9886363636363636],"aspect":0.6279761904761905,"lamp":[0.24011655011655017,0.3311773697792535]},{"uv":[0.548828125,0.5113636363636364,0.7001953125,0.9886363636363636],"aspect":0.46130952380952384,"lamp":[0.9067499024580569,0.3191036429700268]},{"uv":[0.7734375,0.5113636363636364,0.9755859375,0.9886363636363636],"aspect":0.6160714285714286,"lamp":[0.4417231134878196,0.317789410405132]},{"uv":[0.0478515625,0.011363636363636354,0.2021484375,0.48863636363636365],"aspect":0.47023809523809523,"lamp":[0.08463636363636363,0.3266067537396442]},{"uv":[0.267578125,0.011363636363636354,0.482421875,0.48863636363636365],"aspect":0.6547619047619048,"lamp":[0.25768292682926824,0.32184199132430913]},{"uv":[0.5498046875,0.011363636363636354,0.69921875,0.48863636363636365],"aspect":0.45535714285714285,"lamp":[0.9033293978748528,0.32302142367982567]},{"uv":[0.767578125,0.011363636363636354,0.982421875,0.48863636363636365],"aspect":0.6547619047619048,"lamp":[0.482313038643314,0.3087211257439846]}];
+function makeMiners(){
+ let m=new Mesh(),visible=[];
+ if(!showMiners)return {m,visible,rig:null};
+ let rig=null;
+ for(let man of miners){
+  const dx=player.x-man.x,dz=player.z-man.z,d=Math.hypot(dx,dz);
+  if(d>35||d<.48)continue;
+  // Suppress local actor lighting behind corners or solid rock.
+  let occluded=false;
+  for(let i=1;i<9;i++){let t=i/9;if(!inside(g,mix(man.x,player.x,t),mix(man.z,player.z,t),0)){occluded=true;break}}
+  if(occluded)continue;
+  if(man.stationary&&rigMiner){rig=man;continue;}
+  if(!actorsReady)continue;
+  let vx=dx/d,vz=dz/d,face=man.f[0]*vx+man.f[1]*vz,side=man.f[0]*vz-man.f[1]*vx;
+  // From forward-facing photograph to profile and back, as the viewer passes.
+  let col=face>.70?0:face<-.70?2:side>0?3:1;
+  let row= Math.floor(man.phase/.53)%2;
+  let cell=PHOTO_CELLS[row*4+col];
+
+  // Billboard faces the visitor but direction selects the matching photographic view.
+  const facing=man.stationary?man.f:[vx,vz],bx=facing[1],bz=-facing[0],H=man.height||1.72,w=H*cell.aspect,base=floorY(man.x,man.z)+.016,
+    bob=man.stationary?.003*Math.sin(man.phase*1.7):man.walk?.013*Math.sin(man.phase*11.9):0;
+  const x=man.x,z=man.z,px=bx*w/2,pz=bz*w/2;
+  const a=[x-px,base,z-pz],b=[x+px,base,z+pz],c=[x+px,base+H+bob,z+pz],e=[x-px,base+H+bob,z-pz];
+  const [u0,v0,u1,v1]=cell.uv,opacity=clamp((d-.48)/.45,0,1);
+  m.quadN(a,b,c,e,23+opacity,[u0,v0,1],[u1,v0,1],[u1,v1,1],[u0,v1,1]);
+  // Lamp coordinates track the moving figure's photographic silhouette.
+  let lx=(cell.lamp[0]-.5)*w,ly=cell.lamp[1]*H;
+  man.light=[x+bx*lx,base+ly,z+bz*lx];
+  visible.push(man);
+ }
+ return {m,visible,rig}
+}
+
+// One illustrative pneumatic drill station at a selected trace end, not a documented working face.
+function selectDrills(level,g){
+ if(level.level===15)return [];
+ const candidates=[],segs=[];
+ level.lines.forEach((line,i)=>{let p=line.points.map(xz);for(let j=1;j<p.length;j++)segs.push({i,j:j-1,a:p[j-1],b:p[j]})});
+ level.lines.forEach((line,i)=>{let p=line.points.map(xz);if(p.length<2)return;for(let rev of [false,true]){let a=rev?p.at(-1):p[0],b=rev?p.at(-2):p[1],idx=rev?p.length-2:0,dist=Math.hypot(a[0]-g.landing[0],a[1]-g.landing[1]);
+ if(dist<8)return;let next=Math.min(...segs.filter(s=>!(s.i===i&&s.j===idx)).map(s=>Math.sqrt(distance2(a[0],a[1],s.a,s.b))));if(next<1.35)return;
+ const v=norm(sub(a,b)),x=a[0]-v[0]*1.19,z=a[1]-v[1]*1.19;candidates.push({x,z,end:a,v,dist,phase:level.level*1.32,label:line.label})}});
+ candidates.sort((a,b)=>a.dist-b.dist);return candidates.slice(0,1)
+}
+function metalLink(m,a,b,r1,r2,mat,sides=12){let axis=norm(sub(b,a)),ref=Math.abs(axis[1])>.90?[1,0,0]:[0,1,0],u=norm(cross(axis,ref)),v=cross(axis,u);function ring(p,r,k){let t=k*TAU/sides,d=u.map((x,i)=>x*Math.cos(t)+v[i]*Math.sin(t));return p.map((x,i)=>x+d[i]*r)}
+ for(let k=0;k<sides;k++){let a1=ring(a,r1,k),a2=ring(a,r1,k+1),b1=ring(b,r2,k),b2=ring(b,r2,k+1);m.quad(a1,a2,b2,b1,mat);m.tri(a,a2,a1,mat);m.tri(b,b1,b2,mat)}
+}
+// A representative pneumatic drilling scene at a selected mapped endpoint.
+// Equipment, drill positions, operators and the working cycle are illustrative.
+function drillFrame(site,t){
+ const cycle=((t+site.phase)%19.5+19.5)%19.5;
+ return {active:started&&!paused&&!ride&&cycle<12.6,cycle};
+}
+function drillPt(d,forward,side,y){
+ return [d.x+d.v[0]*forward-d.v[1]*side,y,d.z+d.v[1]*forward+d.v[0]*side];
+}
+function setupWorkface(d,g){
+ // A visual rod crosses the inferred tunnel radius; geometry clips it at the rock.
+ d.x=d.end[0]-.40*d.v[0];d.z=d.end[1]-.40*d.v[1];
+ d.tip=1.85;
+ for(let f=.35;f<3.2;f+=.025){let q=drillPt(d,f,0,1.10);if(!inside(g,q[0],q[2],0)){d.tip=f;break}}
+ d.height=1.10;
+ // Operator stands behind the rear of the drill; portable lamp to one side.
+ d.worker=drillPt(d,-.93,.04,0);d.lamp=drillPt(d,-.05,-.98,1.49);
+ // Find a valid viewing spot well inside the existing trace, favouring an oblique view.
+ let candidates=[];
+ for(let f of [-2.25,-2.50,-2.0,-1.8,-2.75,-3.1,-3.65,-4.2])for(let side of [1.0,-1.0,.88,-.88,.68,-.68,.42,-.42,0]){
+  let p=drillPt(d,f,side,1.65);
+  if(!inside(g,p[0],p[2],PLAYER+.08))continue;
+  let clear=true;
+  for(let i=1;i<12;i++){let t=i/12,q=drillPt(d,mix(f,-.15,t),mix(side,0,t),1.0);if(!inside(g,q[0],q[2],0)){clear=false;break}}
+  if(clear)candidates.push({p,score:Math.abs(f+2.75)*.48+Math.abs(side-1.0)*.65})
+ }
+ candidates.sort((a,b)=>a.score-b.score);
+ d.view=candidates[0]?.p||drillPt(d,-1.45,0,1.65);
+}
+// Static wedge-mounted support, fixture, ore rubble, working lamp and air hose.
+function addDrillEquipment(m,g){
+ for(let d of g.drills){
+  setupWorkface(d,g);
+  const p=(f,s,y)=>drillPt(d,f,s,y),h=d.height,rot=Math.atan2(d.v[1],d.v[0]);
+  // A bar and clamp support the drill on the working side of the drive.
+  metalLink(m,p(.03,-.25,.035),p(.03,-.25,2.66),.044,.044,22.5);
+  for(let y of [.05,2.64]){const q=p(.03,-.25,y);m.box(q[0],q[1],q[2],.22,.07,.22,3,rot)}
+  metalLink(m,p(.03,-.25,h),p(.03,0,h),.085,.075,22.5);
+  metalLink(m,p(-.43,0,h-.17),p(.51,0,h-.17),.070,.070,22.5);
+  metalLink(m,p(-.43,0,h-.17),p(.03,-.25,h-.36),.036,.036,3);
+  for(let side of [-.45,.45])metalLink(m,p(-.35,side,.05),p(.03,-.25,.77),.032,.032,22.5);
+  // Compressed-air hose, with bends lying low along the side of the drive.
+  const hose=[p(-.32,-.10,h-.06),p(-.47,-.24,.76),p(-.63,-.43,.38),p(-.89,-.67,.10),p(-1.28,-.77,.07),p(-1.91,-.83,.06),p(-2.61,-.79,.07),p(-3.28,-.91,.075)];
+  for(let i=1;i<hose.length;i++){if(inside(g,hose[i][0],hose[i][2],0))metalLink(m,hose[i-1],hose[i],.028,.028,12,9)}
+  // Lamp on a rough little timber shelf on the wall side, not a documented fitting.
+  const L=d.lamp;let support=p(-.05,-.98,.72);
+  roughTimber(m,p(-.05,-.98,-.03),p(-.05,-.98,1.33),.16,.15);
+  m.box(L[0],1.32,L[2],.43,.09,.34,20,rot);
+  m.box(L[0],1.40,L[2],.14,.075,.14,14,rot);m.box(L[0],1.49,L[2],.085,.15,.085,5,rot);m.box(L[0],1.59,L[2],.14,.06,.14,14,rot);
+  for(let a of [-.058,.058])for(let b of [-.057,.057]){let q=p(-.05+a,-.98+b,1.49);m.box(q[0],q[1],q[2],.014,.18,.014,3,rot)}
+  // Angular debris near the face and several spare drill steels along one wall.
+  for(let i=0;i<34;i++){
+   let f=.53+timberSeed(d.x,i,1.9)*Math.max(.2,d.tip-.70),side=(timberSeed(d.z,i,5.6)-.5)*1.9,r=.044+timberSeed(i,d.z,7.2)*.105;
+   let q=p(f,side,.035+r*.42);if(!inside(g,q[0],q[2],.08))continue;
+   // Irregular tetrahedral/multi-face fragments in the procedural rock material.
+   let a=[q[0]-r,q[1]-.03,q[2]-r*.60],b=[q[0]+r*.84,q[1]-.03,q[2]-r*.68],c=[q[0]+r*.52,q[1]-.03,q[2]+r*.80],e=[q[0]-r*.8,q[1]-.03,q[2]+r*.54],top=[q[0]+r*.08,q[1]+r*.70,q[2]-r*.10];
+   m.tri(a,b,top,0);m.tri(b,c,top,0);m.tri(c,e,top,0);m.tri(e,a,top,0);
+  }
+  for(let i=0;i<3;i++){let q=p(-1.8-i*.16,-1.05,.08),r=p(-.60-i*.16,-1.04,.15);if(inside(g,q[0],q[2],0)&&inside(g,r[0],r[2],0))metalLink(m,q,r,.016,.016,3,8)}
+ }
+}
+// Depth-tested photographic driller. The perspective-matched grip is anchored to the machine.
+const DRILLER_CELLS=[{"uv":[0.046875,0.5113636363636364,0.203125,0.9886363636363636],"aspect":0.47619047619047616,"grip":[0.5703508110147115,0.6170537452345388]},{"uv":[0.2646484375,0.5113636363636364,0.484375,0.9886363636363636],"aspect":0.6696428571428571,"grip":[0.06096004290694562,0.613081255331229]},{"uv":[0.5458984375,0.5113636363636364,0.703125,0.9886363636363636],"aspect":0.4791666666666667,"grip":[0.4161017583239806,0.6146243997808596]},{"uv":[0.7685546875,0.5113636363636364,0.9814453125,0.9886363636363636],"aspect":0.6488095238095238,"grip":[0.9266388657214345,0.6155092999067984]},{"uv":[0.052734375,0.011363636363636354,0.1962890625,0.48863636363636365],"aspect":0.4375,"grip":[0.5641769041769041,0.6045970330785106]},{"uv":[0.2861328125,0.011363636363636354,0.462890625,0.48863636363636365],"aspect":0.5386904761904762,"grip":[0.07176823176823166,0.6038156042901281]},{"uv":[0.552734375,0.011363636363636354,0.697265625,0.48863636363636365],"aspect":0.44047619047619047,"grip":[0.46540606060606077,0.6084583901773533]},{"uv":[0.78515625,0.011363636363636354,0.96484375,0.48863636363636365],"aspect":0.5476190476190477,"grip":[0.9241501976284583,0.6030310807342671]}];
+function makeDrillScene(t,eye){
+ const metal=new Mesh(),people=new Mesh(),dust=new Mesh();let light=null,working=false,visible=false;
+ if(ride)return {metal,people,dust,light,working,visible};
+ for(let d of g.drills){
+  const dist=Math.hypot(d.x-player.x,d.z-player.z);
+  if(dist>32)continue;
+  const p=(f,s,y)=>drillPt(d,f,s,y),state=drillFrame(d,t),h=d.height,
+  // A slight reciprocation of the moving steel and drill cylinder while air is on.
+  jitter=state.active?.017*Math.sin(t*TAU*18.0)+.006*Math.sin(t*TAU*9.3):0;
+  let clear=true;for(let i=1;i<12;i++){let u=i/12;if(!inside(g,mix(player.x,d.x,u),mix(player.z,d.z,u),0)){clear=false;break}}
+  visible=clear;working=state.active;
+  if(clear)light=d.lamp;
+  // A horizontal mounted percussion drill with cast-steel cylinder, feed bar, collars, grip.
+  metalLink(metal,p(-.49+jitter,0,h),p(.26+jitter,0,h),.125,.109,22.5,16);
+  for(let a of [-.43,-.23,.04,.22])metalLink(metal,p(a+jitter,0,h),p(a+.046+jitter,0,h),.136,.136,22.5,14);
+  // Individual flange bolts and longitudinal cast ribs catch the lamp unevenly.
+  for(let u of [-.43,.22])for(let k=0;k<6;k++){let ang=k*TAU/6,sy=Math.cos(ang)*.108,yy=h+Math.sin(ang)*.108;
+   metalLink(metal,p(u-.014+jitter,sy,yy),p(u+.061+jitter,sy,yy),.017,.017,3,6)}
+  for(let k=0;k<4;k++){let a=k*TAU/4,sy=Math.cos(a)*.096,yy=h+Math.sin(a)*.096;
+   metalLink(metal,p(-.34+jitter,sy,yy),p(.19+jitter,sy,yy),.036,.029,22.5,8)}
+  metalLink(metal,p(-.31,-.14,h-.015),p(-.31,-.205,h-.055),.035,.026,14,8);
+  metalLink(metal,p(-.45,.075,h-.15),p(.47,.075,h-.15),.026,.026,3,8);
+
+  metalLink(metal,p(-.58+jitter,0,h),p(-.43+jitter,0,h),.085,.087,22.5,14);
+  metalLink(metal,p(.25+jitter,0,h),p(.38+jitter,0,h),.077,.045,22.5,12);
+  // Rod is drawn through the inferred end wall and clipped by depth, not left floating in air.
+  metalLink(metal,p(.36+jitter,0,h),p(d.tip+.12+jitter,0,h),.018,.019,3,10);
+  metalLink(metal,p(d.tip-.04+jitter,0,h),p(d.tip+.17+jitter,0,h),.027,.021,3,10);
+  // Rear cross-handle and control grips.
+  const hf=-.62+jitter;
+  metalLink(metal,p(hf,-.22,h),p(hf,.22,h),.029,.029,3,10);
+  for(let side of [-.18,.18]){metalLink(metal,p(hf,side-.052,h),p(hf,side+.052,h),.034,.034,12,10)}
+  metalLink(metal,p(-.35,-.13,h+.015),p(-.35,-.24,h-.05),.027,.027,14,10);
+  if(showMiners&&drillerReady&&clear){
+   let [x,_,z]=d.worker,dx=eye[0]-x,dz=eye[2]-z,dd=Math.hypot(dx,dz);
+   if(dd>.65){
+    let vx=dx/dd,vz=dz/dd,bx=vz,bz=-vx,face=d.v[0]*vx+d.v[1]*vz,side=d.v[0]*vz-d.v[1]*vx;
+    let col=face>.84?0:face<-.89?2:side>0?3:1,row=state.active?0:1,cell=DRILLER_CELLS[row*4+col];
+    const base=floorY(x,z)+.018,handle=p(hf,0,h),
+    plane=((x-eye[0])*vx+(z-eye[2])*vz),den=((handle[0]-eye[0])*vx+(handle[2]-eye[2])*vz),scale=Math.abs(den)>.20?clamp(plane/den,.82,1.25):1;
+    const projected=[eye[0]+(handle[0]-eye[0])*scale,eye[1]+(handle[1]-eye[1])*scale,eye[2]+(handle[2]-eye[2])*scale];
+    let H=clamp((projected[1]-base)/cell.grip[1],1.59,1.84),W=H*cell.aspect;
+    let shift=clamp((projected[0]-x)*bx+(projected[2]-z)*bz-(cell.grip[0]-.5)*W,-.34,.34);
+    let rock=state.active?.008*Math.sin(t*TAU*6.7):0;
+    x+=bx*(shift+rock);z+=bz*(shift+rock);
+    const px=bx*W/2,pz=bz*W/2,[u0,v0,u1,v1]=cell.uv,opacity=clamp((dd-.65)/.45,0,1);
+    people.quadN([x-px,base,z-pz],[x+px,base,z+pz],[x+px,base+H,z+pz],[x-px,base+H,z-pz],25+opacity,[u0,v0,1],[u1,v0,1],[u1,v1,1],[u0,v1,1]);
+   }
+  }
+  // Fine, restrained dust near the borehole, dispersing rather than filling the drive.
+  if(clear&&state.active){
+   for(let i=0;i<20;i++){
+    let age=(t*.87+i/20)%1,seed=timberSeed(d.x,i,d.z),seed2=timberSeed(d.z,i,5.1);
+    let q=p(d.tip-.14-age*.40,(seed-.5)*(.10+age*.48),h+(seed2-.5)*(.055+age*.26)-age*age*.36);
+    let dd=Math.hypot(eye[0]-q[0],eye[2]-q[2]);if(dd<.2)continue;
+    let bx=(eye[2]-q[2])/dd,bz=-(eye[0]-q[0])/dd,r=.017+age*.096,alpha=(1-age)*.105;
+    dust.quadN([q[0]-bx*r,q[1]-r,q[2]-bz*r],[q[0]+bx*r,q[1]-r,q[2]+bz*r],[q[0]+bx*r,q[1]+r,q[2]+bz*r],[q[0]-bx*r,q[1]+r,q[2]-bz*r],27+alpha,[0,0,1],[1,0,1],[1,1,1],[0,1,1]);
+   }
+  }
+ }
+ return {metal,people,dust,light,working,visible};
+}
+function viewWorkingFace(){
+ if(!started||paused||ride||!g.drills.length)return;
+ const d=g.drills[0],pos=d.view;
+ if(!pos||!inside(g,pos[0],pos[2],PLAYER))return;
+ player.x=pos[0];player.z=pos[2];
+ const target=drillPt(d,.04,0,1.12);player.yaw=Math.atan2(target[0]-player.x,-(target[2]-player.z));player.pitch=-.20;
+ // Begin the working cycle afresh so the visitor sees and hears the drill on arrival.
+ d.phase=1.30-last/1000;keys.clear();walking=false;resetSteps();updateHUD();drawMap();scene.focus();
+}
+
+function drillAudibility(t){let best=null;for(let d of g.drills){let distance=Math.hypot(d.x-player.x,d.z-player.z);if(!best||distance<best.distance)best={site:d,distance}}
+ if(!best)return {gain:0,cutoff:650,pan:0,label:''};let {site,distance}=best;
+ let blocked=false;for(let k=1;k<8;k++){let p=k/8;if(!inside(g,mix(player.x,site.x,p),mix(player.z,site.z,p),0)){blocked=true;break}}
+ let active=drillFrame(site,t).active;let gain=active&&distance<58 ? .48/(1+distance*.14+distance*distance*.007):0;if(blocked)gain*=.52;
+ const f=forward(),rx=-f[2],rz=f[0],pan=clamp(((site.x-player.x)*rx+(site.z-player.z)*rz)/Math.max(1,distance),-1,1);
+ return {gain,cutoff:blocked?820:mix(3600,1050,clamp(distance/45,0,1)),pan,label:distance<8?(active?'Working face · drilling':'Working face · drill paused'):active&&distance<39?'Air drill audible nearby':distance<12?'Air drill between bursts':''}
+}
+let drillLoop=null,drillVol=null,drillFilter=null,drillPan=null;
+function initDrillSound(){
+ if(!ac||drillVol)return;
+ const raw=atob(DRILL_PCM),buf=ac.createBuffer(1,raw.length/2,24000),a=buf.getChannelData(0);
+ for(let i=0;i<a.length;i++){let v=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);a[i]=(v>32767?v-65536:v)/32768}
+ drillLoop=ac.createBufferSource();drillLoop.buffer=buf;drillLoop.loop=true;drillFilter=ac.createBiquadFilter();drillFilter.type='lowpass';drillFilter.frequency.value=1200;
+ drillVol=ac.createGain();drillVol.gain.value=0;drillLoop.connect(drillFilter);drillFilter.connect(drillVol);
+ if(ac.createStereoPanner){drillPan=ac.createStereoPanner();drillVol.connect(drillPan);drillPan.connect(dry)}else drillVol.connect(dry);
+ const send=ac.createGain();send.gain.value=.55;drillVol.connect(send);send.connect(wetBus);drillLoop.start();
+}
+function updateDrillAudio(t){const info=ride||paused||!started?{gain:0,cutoff:650,pan:0,label:''}:drillAudibility(t);
+ $('activity').textContent=info.label;
+ if(!sound||!ac||!drillVol)return;drillVol.gain.setTargetAtTime(info.gain,ac.currentTime,.22);drillFilter.frequency.setTargetAtTime(info.cutoff,ac.currentTime,.25);if(drillPan)drillPan.pan.setTargetAtTime(info.pan*.75,ac.currentTime,.27)
+}
+
+for(let i=0;i<geometry.length;i++){const gg=geometry[i];gg.drills=selectDrills(levels[i],gg);
+ if(gg.stope)gg.drills=gg.drills.filter(d=>!gg.stopes.some(s=>stopeDistance(s,d.x,d.z)<(s.id==="S13N"?9:3.5)))}
+
+let current=0,g=geometry[0],mesh=null,rideMesh=null,player={x:0,z:0,yaw:0,pitch:0,walked:0},started=false,paused=true,lamp=true,showMap=true,ride=null,walking=false,headBob=0;
+let ventMode=false,ventDoorOpen=false,ventDoorAngle=0,ventLeaf=null,ventLeafAngle=-1,ventEffects=true,ventWindNodes=null,ventDust=null,ventDustStamp=-1;
+function spawn(i,fromEntry=false){clearPointBuffers();clearVentAudio();extraStudy=null;ventLayout=originalVentLayout;ventMode=false;ventDoorOpen=false;ventDoorAngle=0;clearVentVisuals();if(mesh)mesh.free();current=i;g=geometry[i];let m=shellMesh(g);railAndTimber(m,g);stopeStulls(m,g);if(!levels[i].noCage)addStation(m,g,levels[i].level);addDrillEquipment(m,g);mesh=m.upload();let p=g.landing,v=g.heading;if(fromEntry&&levels[i].entry&&levels[i].level===4){p=xz(levels[i].entry);let b=xz(levels[i].lines[0].points[1]);v=norm(sub(b,p))}player.x=p[0]+v[0]*1.15;player.z=p[1]+v[1]*1.15;player.yaw=Math.atan2(v[0],-v[1]);player.pitch=0;headBob=0;resetSteps();miners=initMiners(levels[i],g);advanceMiners(0);updateHUD();drawMap()}
+function visitStope(id='S13N'){
+ if(!started||ride||historyOpen)return;
+ const s=stopeExperiments.find(q=>q.id===id);if(!s)return;
+ const i=levels.findIndex(l=>l.level===s.level);spawn(i);
+ if(s.id==='S13N'){
+  const a=s.approach,b=s.mouth,prior=xz(levels[i].lines[2].points.at(-2)),v=norm(sub(a,prior));
+  player.x=a[0]-v[0]*1.8;player.z=a[1]-v[1]*1.8;player.yaw=Math.atan2(b[0]-player.x,-(b[1]-player.z));player.pitch=.16;
+ }else{
+  const a=s.path[0],b=s.path[1],v=norm(sub(b,a));
+  const q=along(a,b,Math.min(.65,1.2/Math.hypot(b[0]-a[0],b[1]-a[1])));
+  player.x=q[0];player.z=q[1];player.yaw=Math.atan2(v[0],-v[1]);player.pitch=.22
+ }
+ paused=false;resetSteps();updateHUD();drawMap();scene.focus()
+}
+
+const ventData=JSON.parse($('ventData').textContent);
+// Presentation-only offset; original drawing markers and route remain unchanged.
+const originalVentLayout=[{"name":"Rise 1","survey":[-27.458,-199.857],"foot":[-27.041338861818513,-199.10479759124757],"center":[-27.91352942241877,-200.6793717006498],"side":[-0.484550311444587,-0.8747633941123473],"tangent":[0.8747633941123473,-0.484550311444587],"rot":-2.0766453524538737,"radius":1.37,"offset_from_survey_m":0.9401075835875471,"corner_clearance_m":1.0799999999999847},{"name":"Rise 2","survey":[-6.173,-229.616],"foot":[-5.679686201342619,-229.26966213417623],"center":[-7.152873738704804,-230.30393409055944],"side":[-0.8184375207567688,-0.5745955313240032],"tangent":[0.5745955313240032,-0.8184375207567688],"rot":-2.5294827874787122,"radius":1.37,"offset_from_survey_m":1.197249287641112,"corner_clearance_m":1.0695715917437525}];
+const extraVent={"rise1516":{"level":15,"name":"No. 15\u201316 ventilation connection","short":"No. 15\u201316 rise","source":"1928 breakthrough; MRT 040_030 (1933)","route":[[-100.562,186.537,-170.688],[-92.212,208.297,-170.688],[-91.084,214.98,-170.688]],"layout":{"foot":[-91.51264,-212.44046],"center":[-93.33683780801269,-212.74835991432565],"side":[-0.9860528691960422,-0.1664323861219717],"tangent":[0.1664323861219717,-0.9860528691960422],"rot":-2.974382173440142,"radius":1.42},"up":false,"sectionNorth":216.8773,"sectionEndNorth":231.6686,"sectionEndZ":-194.6,"note":"1928 connection documented; 1933 section suggests an inclined rise. East alignment and mouth position estimated, lower landing unregistered. No climb.","marker":[-91.51264,212.44046,-170.688]},"south8":{"level":8,"name":"No. 8 \u2013 South Adit connection","short":"No. 8 to South Adit","source":"1924\u201325 Mines reports; MRT 587; Bass Metals 2007 p.23","route":[[-138.338,-125.116,0],[-133.848,-119.352,0],[-130.868,-113.34,0],[-123.115,-107.069,0],[-119.894,-99.304,0]],"layout":{"foot":[-136.2726,122.46456],"center":[-137.73205589282995,121.32768335898571],"side":[-0.7888950772053744,-0.6145279140617832],"tangent":[0.6145279140617832,-0.7888950772053744],"rot":-2.4798052407644513,"radius":1.42},"up":true,"note":"1925 completed rise documented. Representative upward ventilation opening near the southern drive end; location and design estimated, airflow illustrative. No climb.","marker":[-136.2726,-122.46456,0]}};
+let extraStudy=null,ventLayout=originalVentLayout;
+function ventFeatureMesh(m){
+ if(extraStudy){extraFeatureMesh(m,extraStudy);return;}
+ const p=xz(ventData.door),a=xz(ventData.branch.at(-2)),v=norm(sub(p,a)),r=[-v[1],v[0]],rot=Math.atan2(r[1],r[0]);
+ const local=(u,y)=>[p[0]+r[0]*u,y,p[1]+r[1]*u];
+ // Representative fixed timber doorway; moving leaf drawn separately.
+ m.box(p[0],2.51,p[1],2.73,.16,.23,20,rot);
+ for(const x of [-1.31,1.31]){const q=local(x,1.28);m.box(...q,.23,2.58,.3,2,rot)}
+ // Guarded floor-mouth representation, offset off the tramway in a small side recess.
+ for(const item of ventLayout){
+  const q=item.center,r=item.side,t=item.tangent,rot=item.rot,box=(u,y,v,ww,h,d,mat)=>m.box(q[0]+r[0]*u+t[0]*v,y,q[1]+r[1]*u+t[1]*v,ww,h,d,mat,rot);
+  box(0,.047,0,1.15,.12,1.4,17);
+  for(const s of [-1,1]){box(s*.59,.11,0,.16,.18,1.58,20);box(0,.11,s*.74,1.32,.18,.16,20)}
+  for(let k=-3;k<=3;k++)box(k*.15,.15,0,.065,.065,1.4,3);
+  for(const u of [-.59,.59])for(const v of [-.73,.73])box(u,.59,v,.10,.94,.1,2);
+  for(const u of [-.59,.59])box(u,1.04,0,.10,.12,1.5,20);
+ }
+}
+
+function extraFeatureMesh(m,s){
+ const it=s.layout,q=it.center,r=it.side,t=it.tangent,rot=it.rot,box=(u,y,v,ww,h,d,mat)=>m.box(q[0]+r[0]*u+t[0]*v,y,q[1]+r[1]*u+t[1]*v,ww,h,d,mat,rot);
+ if(s.up){
+ // High, dark timber-framed grille: upward connection suggested, no playable shaft.
+ box(0,2.29,0,1.14,.14,1.35,17);
+ for(const a of [-1,1]){box(a*.59,2.21,0,.16,.18,1.58,20);box(0,2.21,a*.74,1.32,.18,.16,20);for(const b of [-1,1])box(a*.59,1.07,b*.73,.13,2.13,.13,2);}
+ for(let k=-3;k<=3;k++)box(k*.15,2.15,0,.065,.065,1.35,3);
+ }else{
+ box(0,.047,0,1.15,.12,1.4,17);
+ for(const a of [-1,1]){box(a*.59,.11,0,.16,.18,1.58,20);box(0,.11,a*.74,1.32,.18,.16,20);}
+ for(let k=-3;k<=3;k++)box(k*.15,.15,0,.065,.065,1.4,3);
+ for(const u of [-.59,.59])for(const v of [-.73,.73])box(u,.59,v,.10,.94,.1,2);
+ for(const u of [-.59,.59])box(u,1.04,0,.10,.12,1.5,20);
+ }}
+function clearVentAudio(){if(ventWindNodes){for(const n of ventWindNodes){try{n.src.stop();n.src.disconnect();n.amp.disconnect();if(n.pan)n.pan.disconnect()}catch(e){}}ventWindNodes=null}}
+function clearVentVisuals(){if(ventLeaf){ventLeaf.free();ventLeaf=null}if(ventDust){ventDust.free();ventDust=null}ventLeafAngle=-1;ventDustStamp=-1}
+function ventDoorLeaf(angle){
+ const m=new Mesh(),p=xz(ventData.door),a=xz(ventData.branch.at(-2)),v=norm(sub(p,a)),r=[-v[1],v[0]],h=[p[0]-r[0]*1.20,p[1]-r[1]*1.20];
+ const u=[r[0]*Math.cos(angle)-v[0]*Math.sin(angle),r[1]*Math.cos(angle)-v[1]*Math.sin(angle)],rot=Math.atan2(u[1],u[0]);
+ const q=(d,y)=>[h[0]+u[0]*d,y,h[1]+u[1]*d];
+ for(let k=0;k<11;k++)m.box(...q(.11+k*.218,1.25),.212,2.42,.145,2,rot);
+ for(const y of [.35,1.76])m.box(...q(1.2,y),2.4,.16,.22,20,rot);
+ m.box(...q(2.0,1.18),.20,.12,.26,3,rot);
+ return m;
+}
+function ventCanToggle(){return ventMode&&!extraStudy&&started&&!paused&&!ride&&!historyOpen&&Math.hypot(player.x-ventData.door[0],player.z+ventData.door[1])<4.4 && Math.hypot(player.x-ventData.door[0],player.z+ventData.door[1])>1.6}
+function toggleVentDoor(){
+ if(!ventCanToggle())return;
+ ventDoorOpen=!ventDoorOpen;
+ if(sound&&ac){noiseHit(.7,.075,430,'bandpass');tone(180,.038,.38,'triangle',102,.10);tone(110,.025,.51,'triangle',74,.24);if(!ventDoorOpen){noiseHit(.12,.07,280,'lowpass',.50);tone(82,.045,.13,'triangle',45,.50)}}
+}
+function ventSources(){if(extraStudy)return [{p:extraStudy.layout.center,door:false,up:extraStudy.up,dir:norm(sub(extraStudy.layout.foot,extraStudy.layout.center))}];return [{p:xz(ventData.door),door:true,dir:norm(sub(xz(ventData.branch[0]),xz(ventData.door)))},...ventLayout.map(r=>({p:r.center,door:false,dir:norm(sub(r.foot,r.center))}))]}
+function updateVentWind(t){
+ if(!ac)return;
+ const running=ventMode&&started&&!paused&&!ride&&ventEffects&&sound&&!document.hidden;
+ if(!ventWindNodes&&running){
+  ventWindNodes=ventSources().map(()=>{
+   const src=ac.createBufferSource(),low=ac.createBiquadFilter(),hi=ac.createBiquadFilter(),amp=ac.createGain();src.buffer=noiseBuffer(5.2);src.loop=true;
+   hi.type='highpass';hi.frequency.value=90;low.type='lowpass';low.frequency.value=620;amp.gain.value=0;src.connect(hi);hi.connect(low);low.connect(amp);
+   const pan=ac.createStereoPanner?ac.createStereoPanner():null;if(pan){amp.connect(pan);pan.connect(dry)}else amp.connect(dry);src.start();return {src,amp,pan,low}
+  })
+ }
+ if(!ventWindNodes)return;
+ const right=[Math.cos(player.yaw),Math.sin(player.yaw)],sources=ventSources();
+ ventWindNodes.forEach((n,i)=>{const s=sources[i],dx=s.p[0]-player.x,dz=s.p[1]-player.z,d=Math.hypot(dx,dz),fall=Math.max(0,1-d/16)/(1+d*.16),breeze=s.door?(ventDoorOpen?.13:.027):.1276;
+ n.amp.gain.setTargetAtTime(running?breeze*fall*(s.door?(.88+.12*Math.sin(t*.7+i*2.4)):(.88+.15*Math.sin(t*.56+i*2.4)+.07*Math.sin(t*1.13+i*.91))):0,ac.currentTime,.18);
+ n.low.frequency.setTargetAtTime(s.door?(ventDoorOpen?910:360):710,ac.currentTime,.25);
+ if(n.pan)n.pan.pan.setTargetAtTime(d>.1?clamp((dx*right[0]+dz*right[1])/d,-1,1):0,ac.currentTime,.10)
+ })
+}
+function drawVentEffects(t,dt,eye,dir){
+ if(!ventMode||ride||!started)return;
+ if(!extraStudy){const goal=ventDoorOpen?1.32:0;ventDoorAngle=clamp(ventDoorAngle+Math.sign(goal-ventDoorAngle)*Math.min(Math.abs(goal-ventDoorAngle),dt*2.4),0,1.32);
+ if(!ventLeaf||Math.abs(ventDoorAngle-ventLeafAngle)>.038||ventDoorAngle===goal&&ventLeafAngle!==goal){if(ventLeaf)ventLeaf.free();ventLeaf=ventDoorLeaf(ventDoorAngle).upload();ventLeafAngle=ventDoorAngle}
+ ventLeaf.draw();}
+ if(!ventEffects||!lamp||paused)return;
+ // At most 30 small translucent dust billboards, only near the three mapped features.
+ const stamp=Math.floor(t*18);if(stamp!==ventDustStamp){ventDustStamp=stamp;if(ventDust)ventDust.free();ventDust=null;const m=new Mesh(),side=norm([dir[2],0,-dir[0]]);
+ for(const [i,s] of ventSources().entries()){
+  if(Math.hypot(s.p[0]-eye[0],s.p[1]-eye[2])>13)continue;const count=s.door&&!ventDoorOpen?3:10;
+  for(let k=0;k<count;k++){const phase=(t*(s.door&&ventDoorOpen?.43:.25)+k/count+i*.17)%1,shift=(Math.sin(k*12.3+i)*.44),travel=(s.door?1-phase:phase)*3.1+.12,x=s.p[0]+s.dir[0]*travel-s.dir[1]*shift,z=s.p[1]+s.dir[1]*travel+s.dir[0]*shift;
+   if(!inside(g,x,z,0)&&!(g.ventRecesses||[]).some(([a,b,r])=>distance2(x,z,a,b)<(r-.10)**2))continue;const y=s.up?2.2-phase*1.28+Math.sin(k*2.3)*.12:s.door?1.1+Math.sin(k*4.1)*.48+phase*.18:.25+phase*1.45+Math.sin(k*2.3)*.15;
+   const rad=.035+.012*Math.sin(k*5.9),a=.18*Math.sin(Math.PI*phase);m.quadN([x-side[0]*rad,y-rad,z-side[2]*rad],[x+side[0]*rad,y-rad,z+side[2]*rad],[x+side[0]*rad,y+rad,z+side[2]*rad],[x-side[0]*rad,y+rad,z-side[2]*rad],27+a,[0,0,1],[1,0,1],[1,1,1],[0,1,1])
+  }
+ }
+ if(m.v.length)ventDust=m.upload()
+ }
+ if(ventDust){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);ventDust.draw();gl.depthMask(true);gl.disable(gl.BLEND)}
+}
+function enterVentStudy(which){
+ if(ride||historyOpen)return;
+ if(extraVent[which]){
+ const s=extraVent[which];clearPointBuffers();if(mesh)mesh.free();clearVentVisuals();clearVentAudio();extraStudy=s;ventLayout=[s.layout];ventMode=true;ventDoorOpen=false;ventDoorAngle=0;current=levels.findIndex(l=>l.level===s.level);
+ g=routeGeometry({lines:[{points:s.route}],landing:s.route[0]});g.stationRadius=1.42;g.ventRecesses=ventLayout.map(r=>[r.foot,r.center,r.radius]);g.stopes=[];g.drills=[];g.drips=dripSites(g);
+ const m=shellMesh(g);railAndTimber(m,g);ventFeatureMesh(m);mesh=m.upload();miners=[];
+ const q=s.layout,from=q.foot,target=q.center,t=q.tangent,trial=[from[0]-t[0]*1.65,from[1]-t[1]*1.65];const p=inside(g,...trial,PLAYER)?trial:from;
+ player.x=p[0];player.z=p[1];player.yaw=Math.atan2(target[0]-p[0],-(target[1]-p[1]));player.pitch=s.up?.30:-.30;paused=false;resetSteps();updateHUD();drawMap();scene.focus();return;
+ }
+ const first=!ventMode||!!extraStudy;
+ if(extraStudy){clearVentAudio();extraStudy=null;ventLayout=originalVentLayout;}
+ if(first){
+  clearPointBuffers();if(mesh)mesh.free();clearVentVisuals();ventDoorOpen=false;ventDoorAngle=0;current=levels.findIndex(l=>l.level===11);ventMode=true;
+  g=routeGeometry({lines:[{points:ventData.route},{points:ventData.branch}],landing:ventData.route[1]});
+  g.stationRadius=1.42;g.ventDoorBlocked=true;g.ventRecesses=ventLayout.map(r=>[r.foot,r.center,r.radius]);g.stopes=[];g.drills=[];g.drips=dripSites(g);
+  const m=shellMesh(g);railAndTimber(m,g);ventFeatureMesh(m);mesh=m.upload();miners=[];
+ }
+ let target,from;
+ if(which==='door'){target=xz(ventData.door);from=xz(ventData.branch[0]);}
+ else {const i=which==='rise2'?1:0;target=ventLayout[i].center;from=ventLayout[i].foot;}
+ const toward=norm(sub(target,from));let d=which==='door'?2.65:2.7;
+ let pos=which==='door'?[target[0]-toward[0]*d,target[1]-toward[1]*d]:from;
+ if(which!=='door'){const i=which==='rise2'?1:0,prev=xz(ventData.route[i===0?2:8]),u=norm(sub(prev,from));const trial=[from[0]+u[0]*1.5,from[1]+u[1]*1.5];if(inside(g,...trial,PLAYER))pos=trial}
+ if(!inside(g,...pos,PLAYER))pos=from;
+ player.x=pos[0];player.z=pos[1];player.yaw=Math.atan2(target[0]-pos[0],-(target[1]-pos[1]));player.pitch=which==='door'?0:-.32;
+ paused=false;resetSteps();updateHUD();drawMap();scene.focus();
+}
+
+function forward(){return [Math.sin(player.yaw)*Math.cos(player.pitch),Math.sin(player.pitch),-Math.cos(player.yaw)*Math.cos(player.pitch)]}
+function nearCage(){return !ventMode && !levels[current].noCage && Math.hypot(player.x-g.landing[0],player.z-g.landing[1])<3.0}
+function inspectTrackJunction(){if(!started||paused||ride||ventMode||historyOpen)return false;
+ const j=(g.trackInteractive||[]).find(j=>Math.hypot(...sub(j.p,g.landing))>5)||(g.trackInteractive||[])[0]||g.trackTurnouts[0]||g.trackJunctions[0];if(!j)return false;
+ const p=j.A||j.p,t=j.stem||j.axis;for(const sign of [1,-1])for(const distance of [1.9,2.4,1.5]){
+ const q=p.map((a,i)=>a+t[i]*distance*sign);if(!inside(g,...q,PLAYER))continue;player.x=q[0];player.z=q[1];player.yaw=Math.atan2(p[0]-q[0],-(p[1]-q[1]));player.pitch=-.56;resetSteps();updateHUD();drawMap();scene.focus();return true;}return false;
+}
+function resetLanding(){if(ride)return;const p=g.landing,v=g.heading;player.x=p[0]+v[0]*1.15;player.z=p[1]+v[1]*1.15;player.yaw=Math.atan2(v[0],-v[1]);player.pitch=0;resetSteps();updateHUD();drawMap()}
+function updateHUD(){let l=levels[current];$('levelName').textContent='No. '+l.level+' Level';$('levelInfo').textContent='Approx. '+Math.round(Math.abs(l.z_m))+' m '+(l.z_m>0?'above':l.z_m<0?'below':'relative to')+' No. 8 · RL '+l.approx_rl_ft+' ft';$('walked').textContent='Walked '+Math.floor(player.walked)+' m';$('sourcePlan').textContent=l.surveyPreview?'MRT 040_014 · 1930 · dashed map segments interpreted':l.level===1?'Nye 1923 · 77 yd extension; approximate trace':l.upper?'Nye 1923 · selected approximate traces':'MRT '+(l.source_sheet||'historic plan');$('mapTitle').textContent='No. '+l.level+(l.surveyPreview?' plan · dashed = interpreted':l.upper?' traced plan':' plan');$('return').textContent=l.noCage?'Return to start · R':'Return to cage · R';$('cageButton').classList.toggle('hidden',!!l.noCage);$('cageButton').disabled=!!ride||!nearCage();$('return').disabled=!!ride;$('workingFace').disabled=!!ride||paused||!started||!g.drills.length;$('workingFace').title=g.drills.length?'Go directly to this level’s illustrative drill station':'No reconstructed drill station on this partial level';$('prompt').classList.toggle('hidden',!started||paused||!!ride||!nearCage());$('mapbox').classList.toggle('hidden',!showMap||!!ride);$('cageinfo').classList.toggle('hidden',!ride);historyPromptUpdate();if(ventMode){$('levelName').textContent=extraStudy?extraStudy.name:'No. 11 · 1933 ventilation study';$('sourcePlan').textContent=extraStudy?extraStudy.source:'MRT 040_029 · separate historical study';$('mapTitle').textContent=extraStudy?'Estimated opening · local study':'1933 back lode · research';$('return').textContent='Return to study start · R';$('cageButton').classList.add('hidden');}}
+function drawMap(){if(!showMap||ride)return;const ctx=mapCtx,w=mapCanvas.width,h=mapCanvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#101615';ctx.fillRect(0,0,w,h);
+ // A local 60m window follows explorer. North up, unlike camera.
+ const sc=Math.min(w,h)/60,cx=w/2,cy=h/2;let proj=(p)=>[cx+(p[0]-player.x)*sc,cy+(p[1]-player.z)*sc];
+ ctx.strokeStyle='#25302a';ctx.lineWidth=1;for(let n=-1000;n<=1000;n+=10){let a=proj([n,player.z]),b=proj([player.x,n]);if(a[0]>=0&&a[0]<=w){ctx.beginPath();ctx.moveTo(a[0],0);ctx.lineTo(a[0],h);ctx.stroke()}if(b[1]>=0&&b[1]<=h){ctx.beginPath();ctx.moveTo(0,b[1]);ctx.lineTo(w,b[1]);ctx.stroke()}}
+ ctx.strokeStyle=levels[current].colour;ctx.lineWidth=3.4;ctx.lineCap='round';for(let [a,b] of g.seg){let p=proj(a),q=proj(b);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke()}
+ let l=proj(g.landing);ctx.fillStyle='#e5ba76';ctx.fillRect(l[0]-6,l[1]-6,12,12);ctx.font='21px system-ui';ctx.fillText(levels[current].noCage?'Start':'Cage',l[0]+9,l[1]-9);
+ for(let d of g.drills){let p=proj([d.x,d.z]);ctx.fillStyle='#d0a66d';ctx.beginPath();ctx.arc(p[0],p[1],5,0,TAU);ctx.fill();ctx.font='15px system-ui';ctx.fillText('Drill*',p[0]+7,p[1]-5)}
+ // Individual miners are not part of the historic map.
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(player.yaw);ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(-8,9);ctx.lineTo(0,5);ctx.lineTo(8,9);ctx.closePath();ctx.fill();ctx.restore();
+ ctx.fillStyle='#a5b1a4';ctx.font='16px system-ui';ctx.fillText('10 m',13,h-11);ctx.strokeStyle='#a5b1a4';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(13,h-32);ctx.lineTo(13+10*sc,h-32);ctx.stroke()
+}
+function makeRideMesh(){
+ // Illustrative steel cage, side lattice and timbered floor. A separate moving gate is below.
+ let m=new Mesh();
+ m.box(0,-.08,0,1.65,.16,1.65,3);m.box(0,2.44,0,1.65,.15,1.65,3);
+ for(let i=0;i<7;i++)m.box(-.70+i*.233,.005,0,.215,.025,1.53,2);
+ for(let x of [-.76,.76])for(let z of [-.76,.76])m.box(x,1.2,z,.08,2.4,.08,3);
+ for(let z of [-.66,-.44,-.22,0,.22,.44,.66]){
+  m.box(-.77,1.2,z,.034,2.22,.034,3);m.box(.77,1.2,z,.034,2.22,.034,3)
+ }
+ for(let x of [-.66,-.44,-.22,0,.22,.44,.66])m.box(x,1.21,.77,.035,2.22,.035,3);
+ for(let y of [.28,1.09,2.19]){m.box(-.77,y,0,.065,.065,1.55,3);m.box(.77,y,0,.065,.065,1.55,3);m.box(0,y,.77,1.55,.065,.065,3)}
+ m.box(0,2.54,0,.11,.24,.11,3);m.box(.61,2.24,-.61,.09,.12,.09,5);m.box(.61,2.32,-.61,.14,.045,.14,3);m.box(.61,2.16,-.61,.12,.035,.12,3);
+ return m
+}
+function makeGate(open){
+ let m=new Mesh(),off=clamp(open,0,1)*2.25;
+ if(open>.995)return m;
+ for(let x of [-.66,-.44,-.22,0,.22,.44,.66])m.box(x,1.21+off,-.77,.037,2.22,.036,3);
+ for(let y of [.15,1.08,2.25])m.box(0,y+off,-.77,1.48,.078,.065,3);
+ for(let x of [-.73,.73])m.box(x,1.2+off,-.77,.07,2.33,.07,3);
+ m.box(.54,1.12+off,-.71,.16,.11,.09,4);
+ return m
+}
+function buildShaft(currentZ){
+ let m=new Mesh(),y0=-15,y1=15,x=1.70,z=1.65;
+ // Every front opening is an illustrative representation of an actual known level height.
+ let openings=levels.filter(l=>!l.noCage).map(l=>({l,y:l.z_m-currentZ})).filter(o=>o.y+2.8>y0&&o.y<y1).sort((a,b)=>a.y-b.y);
+ let last=y0;
+ function front(lo,hi){if(hi-lo>.002)m.quad([-x,lo,-z],[x,lo,-z],[x,hi,-z],[-x,hi,-z],0,[0,0,1])}
+ for(let op of openings){let lo=clamp(op.y-.08,y0,y1),hi=clamp(op.y+2.75,y0,y1);front(last,lo);last=Math.max(last,hi);
+  const y=op.y;
+  // A short, darkened visual crosscut beyond the door, not a new surveyed drive.
+  const far=-17.5;
+  m.box(0,y-.06,(far-z)/2,3.20,.13,-far-z,1);m.box(0,y+2.72,(far-z)/2,3.20,.14,-far-z,0);
+  m.quad([-1.56,y,-z],[-1.56,y,far],[-1.56,y+2.72,far],[-1.56,y+2.72,-z],0,[1,0,0]);
+  m.quad([1.56,y,far],[1.56,y,-z],[1.56,y+2.72,-z],[1.56,y+2.72,far],0,[-1,0,0]);
+  m.quad([-1.56,y,far],[1.56,y,far],[1.56,y+2.72,far],[-1.56,y+2.72,far],0,[0,0,1]);
+  for(let side of [-1,1]){roughTimber(m,[side*1.46,y-.02,-1.72],[side*1.43,y+2.67,-1.72],.22,.23);m.box(side*.34,y+.075,(far-z)/2,.055,.06,-far-z,3)}
+  for(let zz=-2.3;zz>far;zz-=.85)m.box(0,y+.015,zz,1.06,.08,.16,2);
+  roughTimber(m,[-1.55,y+2.56,-1.72],[1.55,y+2.59,-1.72],.25,.24);
+  for(let zz of [-5.7,-10.3,-14.8]){for(let side of [-1,1])roughTimber(m,[side*1.43,y-.02,zz],[side*1.40,y+2.56,zz],.22,.20);roughTimber(m,[-1.49,y+2.48,zz],[1.49,y+2.51,zz],.24,.22)}
+  // lantern metal housing with amber glass and protective bars
+  m.box(-1.16,y+2.18,-2.25,.13,.19,.13,5);m.box(-1.16,y+2.30,-2.25,.19,.055,.19,3);m.box(-1.16,y+2.06,-2.25,.17,.045,.17,3);
+  for(let a of [-.072,.072])for(let b of [-.072,.072])m.box(-1.16+a,y+2.18,-2.25+b,.023,.24,.023,3);
+  numberSign(m,op.l.level,1.05,y+1.76,-2.14,0,.83);
+ }
+ front(last,y1);
+ m.quad([x,y0,z],[-x,y0,z],[-x,y1,z],[x,y1,z],0,[0,0,-1]);
+ m.quad([-x,y0,z],[-x,y0,-z],[-x,y1,-z],[-x,y1,z],0,[1,0,0]);
+ m.quad([x,y0,-z],[x,y0,z],[x,y1,z],[x,y1,-z],0,[-1,0,0]);
+ let offset=(((-currentZ)%3.1)+3.1)%3.1;
+ for(let j=-6;j<=6;j++){let y=j*3.1+offset;if(y<y0||y>y1)continue;
+  if(!openings.some(o=>y>o.y-.15&&y<o.y+2.83))roughTimber(m,[-1.57,y,-1.48],[1.57,y,-1.48],.27,.23);
+  roughTimber(m,[-1.57,y,1.48],[1.57,y,1.48],.27,.23);roughTimber(m,[-1.48,y,-1.57],[-1.48,y,1.57],.27,.23);roughTimber(m,[1.48,y,-1.57],[1.48,y,1.57],.27,.23)
+ }
+ for(let xx of [-1.13,1.13]){m.box(xx,0,-1.02,.10,30,.10,3);m.box(xx,0,1.18,.075,30,.075,3)}
+ m.box(0,9.5,0,.04,13.5,.04,3);return m
+}
+let cageStatic=makeRideMesh().upload(),gateMesh=null,dropMesh=null;
+function openCage(){if(!started||ride||paused||!nearCage())return;paused=true;keys.clear();if(document.pointerLockElement===scene)document.exitPointerLock();$('cageDialog').classList.remove('hidden');$('cageFrom').textContent='At No. '+levels[current].level+' Level. Select a destination.';$('levelButtons').replaceChildren();levels.forEach((l,i)=>{if(l.noCage)return;const b=document.createElement('button');b.innerHTML='No. '+l.level+' <span>'+Math.round(Math.abs(l.z_m))+' m '+(l.z_m>0?'above':l.z_m<0?'below':'relative to')+' 8</span>';b.disabled=i===current;b.onclick=()=>startRide(i);$('levelButtons').append(b)});updateHUD()}
+function closeCage(){$('cageDialog').classList.add('hidden');paused=false;keys.clear();updateHUD();scene.focus()}
+function startRide(i){
+ if(!Number.isInteger(i)||i<0||i>=levels.length||i===current||ride||levels[i].noCage||levels[current].noCage)return;
+ const a=levels[current],b=levels[i],diff=b.z_m-a.z_m,dir=diff<0?-1:1;
+ ride={from:current,to:i,elapsed:0,travel:Math.min(25,Math.max(6,Math.abs(diff)/7.8)),diff,dir,phase:'closing',lastPassed:null,brakePlayed:false};
+ ride.duration=ride.travel+4.1;
+ $('cageDialog').classList.add('hidden');paused=false;keys.clear();player.yaw=.04;player.pitch=-.05;
+ $('travelHeading').textContent='Cage to No. '+b.level;$('ridePhase').textContent='Gate closing';$('progress').style.width='0%';updateHUD();bell(2);mechanicalClunk();scene.focus()
+}
+function rideState(dt){
+ const r=ride;r.elapsed+=dt;
+ const a=levels[r.from],b=levels[r.to];
+ const close=1.55,travelEnd=close+r.travel,open=1.60,exitHold=.95;
+ let t=clamp((r.elapsed-close)/r.travel,0,1),ease=t*t*(3-2*t),z=mix(a.z_m,b.z_m,ease);
+ let gate=1-clamp(r.elapsed/close,0,1);
+ if(r.elapsed>=travelEnd)gate=clamp((r.elapsed-travelEnd)/open,0,1);
+ let phase=r.elapsed<close?'closing':r.elapsed<travelEnd?'travel':r.elapsed<travelEnd+open?'opening':'arrived';
+ if(phase!==r.phase){r.phase=phase;if(phase==='travel'){mechanicalClunk();audioRide(true)}else if(phase==='opening'){audioRide(false);bell(1);mechanicalClunk()}else if(phase==='arrived'){mechanicalClunk()}}
+ if(phase==='travel'&&t>.86&&!r.brakePlayed){r.brakePlayed=true;brakeSound()}
+ const speed=phase==='travel'?6*t*(1-t):0;rideMotor(speed);
+ let nearest=levels.reduce((best,l)=>Math.abs(l.z_m-z)<Math.abs(best.z_m-z)?l:best,levels[0]);
+ let phaseText=phase==='closing'?'Winding signal · gate closing':phase==='travel'?(t>.86?'Braking for No. '+b.level:(r.dir<0?'Descending':'Ascending')):phase==='opening'?'Arrived · gate opening':'Step out onto No. '+b.level;
+ if(phase==='travel'&&t<.86&&nearest.level!==a.level&&nearest.level!==b.level&&Math.abs(nearest.z_m-z)<3.1){phaseText='Passing No. '+nearest.level+' Level';if(r.lastPassed!==nearest.level){r.lastPassed=nearest.level;passingSound()}}
+ $('travelHeading').textContent='Cage to No. '+b.level;
+ $('ridePhase').textContent=phaseText;
+ $('progress').style.width=(t*100).toFixed(1)+'%';
+ $('travelText').textContent=Math.round(Math.abs(z))+' m '+(z>0?'above':z<0?'below':'relative to')+' No. 8 · '+Math.round(t*100)+'%';
+ return {z,gate,nearest,done:r.elapsed>=travelEnd+open+exitHold,speed}
+}
+function endRide(){const i=ride.to;ride=null;audioRide(false);rideMotor(0);if(rideMesh){rideMesh.free();rideMesh=null}if(gateMesh){gateMesh.free();gateMesh=null}spawn(i);paused=false;scene.focus()}
+
+const keys=new Set();let dragging=false,lastX=0,lastY=0,deltaSound=0;
+function turn(dx,dy){player.yaw=(player.yaw+dx*.0025)%TAU;player.pitch=clamp(player.pitch-dy*.0025,g.stope?-1.42:-1.05,g.stope?1.42:1.05)}
+function lock(){try{if(!document.pointerLockElement&&scene.requestPointerLock){let p=scene.requestPointerLock();if(p?.catch)p.catch(()=>{})}}catch(e){}}
+scene.addEventListener('pointerdown',e=>{if(!started||paused)return;scene.focus();dragging=true;lastX=e.clientX;lastY=e.clientY;try{scene.setPointerCapture(e.pointerId)}catch(e){}if(e.pointerType==='mouse')lock()});
+document.addEventListener('pointermove',e=>{if(!started||paused)return;if(document.pointerLockElement===scene)turn(e.movementX||0,e.movementY||0);else if(dragging){turn(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY}});
+document.addEventListener('pointerup',()=>dragging=false);document.addEventListener('pointercancel',()=>dragging=false);window.addEventListener('blur',()=>keys.clear());document.addEventListener('visibilitychange',()=>{if(document.hidden)keys.clear()});
+function toggleLamp(){lamp=!lamp;$('lampToggle').textContent=lamp?'Lamp L':'Lamp off L'}
+function toggleMap(){showMap=!showMap;updateHUD();drawMap()}
+document.addEventListener('keydown',e=>{if(historyKeys(e))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)&&started)e.preventDefault();if(!started)return;if(e.code==='KeyH'&&!e.repeat){openHistory();return}if(e.code==='KeyE'&&!e.repeat){if(ventCanToggle()){toggleVentDoor();return}if(throwPoints())return;if(nearCage())openCage();else if(nearHistoryFace())openHistory('level','face');return}if(e.code==='KeyR'&&!e.repeat&&!paused){resetLanding();return}if(e.code==='KeyM'&&!e.repeat){toggleMap();return}if(e.code==='KeyL'&&!e.repeat){toggleLamp();return}if(e.code==='Escape'&&!$('cageDialog').classList.contains('hidden')){closeCage();return}keys.add(e.code)});
+document.addEventListener('keyup',e=>keys.delete(e.code));
+for(let b of document.querySelectorAll('[data-move]')){const k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);try{b.setPointerCapture(e.pointerId)}catch(e){}});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys.delete(k))}
+$('enter').onclick=()=>{if(!started){enableSound()}started=true;paused=false;$('start').classList.add('hidden');scene.focus();updateHUD()};$('help').onclick=()=>{if(ride)return;paused=true;keys.clear();if(document.pointerLockElement===scene)document.exitPointerLock();$('enter').textContent='Continue exploring';$('start').classList.remove('hidden');updateHUD()};
+$('cageButton').onclick=openCage;$('cancelCage').onclick=closeCage;$('return').onclick=resetLanding;$('workingFace').onclick=viewWorkingFace;$('lampToggle').onclick=toggleLamp;$('mapToggle').onclick=toggleMap;$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){$('full').textContent='Unavailable'}};
+// Recorded modern bootfalls; the other mine sounds and acoustic response are synthesized.
+let sound=false,ac=null,master=null,dry=null,wetBus=null,ambientGain=null,rideGain=null,rideOsc=null,rideNoiseGain=null,dripTimer=3.2,rattleTimer=0;
+function noiseBuffer(seconds){let b=ac.createBuffer(1,Math.max(1,Math.floor(ac.sampleRate*seconds)),ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;return b}
+function lowNoise(freq,gain,loop=true){let src=ac.createBufferSource(),filter=ac.createBiquadFilter(),vol=ac.createGain();src.buffer=noiseBuffer(3.5);src.loop=loop;filter.type='lowpass';filter.frequency.value=freq;vol.gain.value=gain;src.connect(filter);filter.connect(vol);vol.connect(dry);src.start();return vol}
+function soundInit(){try{
+ const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return false;
+ ac=new Audio();master=ac.createGain();master.gain.value=.66;master.connect(ac.destination);
+ dry=ac.createGain();dry.gain.value=.83;dry.connect(master);
+ const reverb=ac.createConvolver(),imp=makeMineImpulse();
+ reverb.buffer=imp;wetBus=ac.createGain();wetBus.gain.value=.36;wetBus.connect(reverb);reverb.connect(master);
+ initFootsteps();
+ ambientGain=lowNoise(420,.060);rideNoiseGain=lowNoise(155,0);
+ rideOsc=ac.createOscillator();rideOsc.type='triangle';rideOsc.frequency.value=31;rideGain=ac.createGain();rideGain.gain.value=0;rideOsc.connect(rideGain);rideGain.connect(dry);rideOsc.start();initDrillSound();
+ return true
+ }catch(e){return false}}
+function enableSound(){if(!ac&&!soundInit()){$('soundToggle').textContent='No audio';sound=false;return}sound=true;$('soundToggle').textContent='Sound on';try{const p=ac.resume();if(p?.catch)p.catch(()=>{})}catch(e){}audioRide(!!ride)}
+$('soundToggle').onclick=()=>{if(!sound){enableSound()}else{sound=false;$('soundToggle').textContent='Sound off';if(ac)ac.suspend()}};
+function envelope(node,gain,duration,delay=0,reverb=.38){const t=ac.currentTime+delay,vol=ac.createGain();vol.gain.setValueAtTime(gain,t);vol.gain.exponentialRampToValueAtTime(.0001,t+duration);node.connect(vol);vol.connect(dry);if(wetBus&&reverb>0){let send=ac.createGain();send.gain.value=reverb;vol.connect(send);send.connect(wetBus)}return {t,vol}}
+function tone(freq,amp,duration,type='sine',endFreq=freq,delay=0){if(!sound||!ac)return;let o=ac.createOscillator();o.type=type;const e=envelope(o,amp,duration,delay,.55);o.frequency.setValueAtTime(freq,e.t);o.frequency.exponentialRampToValueAtTime(Math.max(15,endFreq),e.t+duration);o.start(e.t);o.stop(e.t+duration+.01)}
+function noiseHit(duration,gain,frequency,type='lowpass',delay=0){if(!sound||!ac)return;let src=ac.createBufferSource(),filter=ac.createBiquadFilter();src.buffer=noiseBuffer(duration+.02);filter.type=type;filter.frequency.value=frequency;filter.Q.value=.65;src.connect(filter);let e=envelope(filter,gain,duration,delay,.45);src.start(e.t);src.stop(e.t+duration+.02)}
+function bell(n){if(!sound||!ac)return;for(let j=0;j<n;j++){let t=j*.42;tone(680,.14,.52,'sine',659,t);tone(1130,.075,.39,'sine',1109,t);tone(1734,.035,.27,'sine',1680,t)}}
+function mechanicalClunk(){noiseHit(.15,.14,360);tone(108,.09,.16,'triangle',48);noiseHit(.10,.065,2400,'bandpass',.08)}
+function passingSound(){noiseHit(.16,.075,650,'bandpass');tone(290,.045,.15,'triangle',190)}
+function brakeSound(){noiseHit(.72,.11,700,'bandpass');tone(310,.052,.47,'triangle',72)}
+// A bank of independent, trimmed 24-kHz PCM footfalls cut from CC0 field recordings.
+
+const STEP_RATE=24000;let bootBank=null,bootLast={},stepSide=-1,stepTarget=.23,stepIdle=1;
+function initFootsteps(){
+ bootBank={};
+ for(let [kind,clips] of Object.entries(STEP_PCM)){
+  bootBank[kind]=clips.map(b64=>{
+   let bin=atob(b64),count=bin.length/2,buf=ac.createBuffer(1,count,STEP_RATE),arr=buf.getChannelData(0);
+   for(let i=0;i<count;i++){let val=bin.charCodeAt(i*2)|(bin.charCodeAt(i*2+1)<<8);arr[i]=(val>32767?val-65536:val)/32768}
+   return buf;
+  })
+ }
+}
+function makeMineImpulse(){
+ const rate=ac.sampleRate,imp=ac.createBuffer(2,Math.floor(rate*1.65),rate);
+ for(let c=0;c<2;c++){
+  const a=imp.getChannelData(c);let lp=0,lpSlow=0;
+  for(let i=0;i<a.length;i++){
+   let t=i/rate,white=Math.random()*2-1;lp=.63*lp+.37*white;lpSlow=.925*lpSlow+.075*white;
+   a[i]=(.42*lp+.24*lpSlow)*Math.exp(-t*5.8)*Math.min(1,t/.025)*.23;
+  }
+  for(let [t,gain] of [[.021,.39],[.043,.26],[.076,.22],[.122,.13],[.182,.08],[.268,.045]]){
+   let j=Math.floor((t+(c?.0035:0))*rate);
+   for(let k=0;k<Math.min(48,a.length-j);k++){a[j+k]+=gain*Math.exp(-k/9)*Math.cos(k*.48)}
+  }
+ }
+ return imp;
+}
+// Match the floor shader's procedural puddle field at the contact location.
+const frac=v=>v-Math.floor(v);
+function floorHash(x,y,z){
+ let a=frac(x*.1031),b=frac(y*.1031),c=frac(z*.1031),d=a*(b+33.33)+b*(c+33.33)+c*(a+33.33);
+ a+=d;b+=d;c+=d;return frac((a+b)*c);
+}
+function floorNoise(x,y,z){
+ let X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),a=frac(x),b=frac(y),c=frac(z);
+ a=a*a*(3-2*a);b=b*b*(3-2*b);c=c*c*(3-2*c);
+ return mix(mix(mix(floorHash(X,Y,Z),floorHash(X+1,Y,Z),a),mix(floorHash(X,Y+1,Z),floorHash(X+1,Y+1,Z),a),b),mix(mix(floorHash(X,Y,Z+1),floorHash(X+1,Y,Z+1),a),mix(floorHash(X,Y+1,Z+1),floorHash(X+1,Y+1,Z+1),a),b),c);
+}
+function smooth(a,b,x){let t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+function surfaceAt(x,z){
+ for(let sl of g.sleepers||[]){let dx=x-sl.x,dz=z-sl.z;if(Math.abs(dx)>.65||Math.abs(dz)>.65)continue;let c=Math.cos(sl.rot),si=Math.sin(sl.rot);
+  if(Math.abs(dx*c+dz*si)<sl.width/2+.055&&Math.abs(-dx*si+dz*c)<.55)return 'wood';
+ }
+ const y=floorY(x,z),wet=smooth(.55,.67,floorNoise(x*1.2,7.1,z*1.5))*smooth(.25,.48,floorNoise(x*.7+3,y*.7+3,z*.7+3));
+ if(wet>.75)return 'water';
+ // Patchy loose ballast and exposed bedrock: an illustrative surface variation.
+ return floorNoise(x*.85,14.7,z*.85)>.47?'gravel':'stone';
+}
+function stepAcoustics(x,z,who,side){
+ if(who==='visitor')return {gain:.25,cutoff:8500,pan:side*.13,send:.26,behind:false};
+ const dx=x-player.x,dz=z-player.z,d=Math.hypot(dx,dz);
+ if(d>26)return {gain:0,cutoff:500,pan:0,send:.6,behind:false};
+ let behind=false;
+ for(let i=1;i<11;i++){let t=i/11;if(!inside(g,mix(player.x,x,t),mix(player.z,z,t),0)){behind=true;break}}
+ let pan=clamp((dx*Math.cos(player.yaw)+dz*Math.sin(player.yaw))/Math.max(1.4,d),-1,1)*.87;
+ return {gain:.265/(1+d*.16+d*d*.022)*(behind?.43:1),cutoff:behind?800:mix(5800,1100,clamp(d/22,0,1)),pan:behind?pan*.46:pan,send:clamp(.30+d*.02+(behind?.18:0),.30,.75),behind};
+}
+function playFootstep(x,z,who,side,fast=false){
+ if(!sound||!ac||!bootBank||paused||ride)return;
+ let acoustics=stepAcoustics(x,z,who,side);if(acoustics.gain<.002)return;
+ let kind=surfaceAt(x,z),clips=bootBank[kind],key=who+kind;
+ let j=Math.floor(Math.random()*clips.length);if(j===bootLast[key]&&clips.length>1)j=(j+1+Math.floor(Math.random()*(clips.length-1)))%clips.length;bootLast[key]=j;
+ const src=ac.createBufferSource(),f=ac.createBiquadFilter(),vol=ac.createGain();src.buffer=clips[j];
+ if(src.playbackRate)src.playbackRate.value=(fast?1.08:.96)+Math.random()*.12;
+ f.type='lowpass';f.frequency.value=acoustics.cutoff;f.Q.value=.50;
+ vol.gain.value=acoustics.gain*(kind==='water'?.80:1)*(fast?1.14:1)*(.84+Math.random()*.27);
+ src.connect(f);f.connect(vol);
+ if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=acoustics.pan;vol.connect(p);p.connect(dry);let send=ac.createGain();send.gain.value=acoustics.send;p.connect(send);send.connect(wetBus)}
+ else{vol.connect(dry);let send=ac.createGain();send.gain.value=acoustics.send;vol.connect(send);send.connect(wetBus)}
+ src.start();
+}
+function resetSteps(){deltaSound=0;stepTarget=.23;stepIdle=1;stepSide=-1}
+function stepSound(fast){
+ stepSide=-stepSide;let x=player.x+Math.cos(player.yaw)*stepSide*.14,z=player.z+Math.sin(player.yaw)*stepSide*.14;
+ playFootstep(x,z,'visitor',stepSide,fast);
+}
+
+function dripSound(){let f=760+Math.random()*670;tone(f,.039,.19,'sine',f*.57);tone(f*1.81,.023,.09,'sine',f*.94,.014);noiseHit(.085,.027,2600,'bandpass',.02)}
+function audioRide(v){if(ac&&rideGain){rideGain.gain.setTargetAtTime(v&&sound ? .046 : 0,ac.currentTime,.22);rideNoiseGain.gain.setTargetAtTime(v&&sound ? .064 : 0,ac.currentTime,.22)}}
+function rideMotor(speed){if(!ac||!sound)return;let s=clamp(speed,0,1.5);rideOsc.frequency.setTargetAtTime(26+s*39,ac.currentTime,.18);rideGain.gain.setTargetAtTime(s*.042,ac.currentTime,.16);rideNoiseGain.gain.setTargetAtTime(s*.049,ac.currentTime,.16)}
+function tickSound(dt,speed){if(!sound||!ac||paused)return;if(ride){rattleTimer-=dt;if(speed>.12&&rattleTimer<=0){rattleTimer=.20+Math.random()*.22;noiseHit(.075,.058*speed,720,'bandpass');tone(67+Math.random()*35,.018*speed,.06,'triangle',44)}return}
+ dripTimer-=dt;if(dripTimer<=0){dripTimer=1.7+Math.random()*5;dripSound()}}
+
+function move(dt){if(paused||ride)return;let turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);player.yaw+=turn*dt*1.8;let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);walking=!!(f||s);if(!walking){stepIdle+=dt;return}const n=Math.hypot(f,s),fast=keys.has('ShiftLeft')||keys.has('ShiftRight'),speed=(fast?3.2:1.6)*dt;f/=n;s/=n;let dx=(Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed,dz=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*s)*speed;let px=player.x,pz=player.z;if(inside(g,px+dx,pz+dz,PLAYER)){player.x+=dx;player.z+=dz}else{if(inside(g,px+dx,pz,PLAYER))player.x+=dx;if(inside(g,player.x,pz+dz,PLAYER))player.z+=dz}
+ let moved=Math.hypot(player.x-px,player.z-pz);player.walked+=moved;headBob+=moved*8.7;
+ if(moved<.0001){walking=false;stepIdle+=dt;return}
+ if(stepIdle>.24){deltaSound=0;stepTarget=.23}
+ stepIdle=0;deltaSound+=moved;
+ if(deltaSound>=stepTarget){deltaSound-=stepTarget;stepSound(fast);stepTarget=(fast?.88:.72)+(.5-Math.random())*.10}
+}
+let quality=1;$('qualityToggle').onclick=()=>{quality=(quality+1)%3;$('qualityToggle').textContent='Quality '+['eco','high','ultra'][quality]};
+function resize(){let w=scene.clientWidth,h=scene.clientHeight,cap=[580000,1150000,2000000][quality],d=Math.min(window.devicePixelRatio||1,quality===2?1.25:1,Math.sqrt(cap/Math.max(1,w*h)));if(scene.width!==Math.round(w*d)||scene.height!==Math.round(h*d)){scene.width=Math.round(w*d);scene.height=Math.round(h*d)}gl.viewport(0,0,scene.width,scene.height)}
+let last=performance.now(),hudClock=0,frame=0,drillMesh=null,drillerMesh=null,dustMesh=null;
+function render(now){
+ let dt=clamp((now-last)/1000,0,.05),rideDt=clamp((now-last)/1000,0,.12);last=now;resize();
+ if(started&&!paused)move(dt);if(!ride)advanceMiners(dt);
+ let eye,dir,station,landingLight=[0,0,0],landingOn=0,activeMesh,rideMode=ride?1:0,shaftShift=0,speed=0;
+ if(ride){
+  let rs=rideState(rideDt);shaftShift=rs.z;speed=rs.speed;
+  if(rs.done){endRide();rideMode=0;eye=[player.x,EYE,player.z];dir=forward();station=[g.landing[0],2.1,g.landing[1]];activeMesh=mesh}
+  else{
+   if(rideMesh)rideMesh.free();rideMesh=buildShaft(rs.z).upload();activeMesh=rideMesh;
+   if(gateMesh)gateMesh.free();gateMesh=makeGate(rs.gate).upload();
+   let sw=rs.speed;eye=[Math.sin(now*.007)*.013*sw,EYE+Math.sin(now*.023)*.009*sw,Math.cos(now*.005)*.012*sw];dir=forward();
+   station=[.56,2.14,-.60];landingLight=[-1.12,rs.nearest.z_m-rs.z+2.17,-2.20];landingOn=Math.abs(rs.nearest.z_m-rs.z)<7?1:0;
+  }
+ }
+ else{eye=[player.x,EYE+(started&&!paused&&walking?Math.sin(headBob)*.028:0),player.z];dir=forward();station=[g.landing[0],2.1,g.landing[1]];activeMesh=mesh}
+ tickSound(dt,speed);if(now-hudClock>100){updateDrillAudio(now/1000);updateVentWind(now/1000);}
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const vp=mul(perspective(1.24,Math.max(.1,scene.width/Math.max(1,scene.height)),.055,92),look(eye,dir));
+ gl.useProgram(program);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
+ gl.uniform1f(loc.uLamp,lamp?(rideMode ? .54 : 1):0);gl.uniform1f(loc.uStopeView,!rideMode&&stopeNear(g,player.x,player.z)?1:0);gl.uniform1f(loc.uRide,rideMode);gl.uniform1f(loc.uTime,now/1000);gl.uniform1f(loc.uShaftShift,shaftShift);gl.uniform1f(loc.uLandingOn,landingOn);
+ let actorInfo=rideMode?null:makeMiners(),workface=rideMode?null:makeDrillScene(now/1000,eye);
+ for(let item of [drillMesh,drillerMesh,dustMesh])if(item)item.free();
+ drillMesh=workface?.metal.v.length?workface.metal.upload():null;
+ drillerMesh=workface?.people.v.length?workface.people.upload():null;
+ dustMesh=workface?.dust.v.length?workface.dust.upload():null;
+ gl.uniform3fv(loc.uWorkLight,workface?.light||[0,0,0]);gl.uniform1f(loc.uWorkOn,workface?.light?1:0);
+ if(minerMesh){minerMesh.free();minerMesh=null}
+ if(actorInfo&&actorInfo.m.v.length){minerMesh=actorInfo.m.upload()}
+ let l0=actorInfo?.visible[0]?.light,l1=actorInfo?.visible[1]?.light;
+ gl.uniform3fv(loc.uMiner0,l0||[0,0,0]);gl.uniform3fv(loc.uMiner1,l1||[0,0,0]);
+ gl.uniform1f(loc.uMinerOn0,l0?1:0);gl.uniform1f(loc.uMinerOn1,l1?1:0);
+ if(activeMesh)activeMesh.draw();if(!rideMode){drawPoints(paused?0:dt);drawVentEffects(now/1000,paused?0:dt,eye,dir);}
+ if(rideMode){cageStatic.draw();if(gateMesh)gateMesh.draw()}
+ else{
+  if(drillMesh)drillMesh.draw();if(actorInfo?.rig)drawRigMiner(actorInfo.rig,vp,eye,dir,station);if(dropMesh)dropMesh.free();dropMesh=makeDrips(now/1000).upload();dropMesh.draw();
+  if(minerMesh||drillerMesh||dustMesh){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);if(minerMesh)minerMesh.draw();if(drillerMesh)drillerMesh.draw();if(dustMesh){gl.depthMask(false);dustMesh.draw();gl.depthMask(true)}gl.disable(gl.BLEND)}
+ }
+ if(now-hudClock>100){updateHUD();drawMap();hudClock=now}frame++;requestAnimationFrame(render)
+}
+
+// The research collection is separate from the simulation's historical geometry.
+const archiveData=JSON.parse($('archiveData').textContent);
+const archiveTabs=['level','news','records','photos','plan'];
+let historyOpen=false,historyTab='level',historyContext='',planScale=1,planMarker=null,planFit=1,planRoute=false;
+function escHTML(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function sourceLink(url,label='Open original source ↗'){return url?'<a href="'+escHTML(url)+'" target="_blank" rel="noopener noreferrer">'+escHTML(label)+'</a>':''}
+function nearHistoryFace(){return !!g.drills.find(d=>Math.hypot(player.x-d.x,player.z-d.z)<5.8)}
+function activeHistoryContext(){return nearCage()?'shaft':nearHistoryFace()?'face':''}
+function currentPlan(){return archiveData.plans[levels[current].level]}
+function sourcePixel(x,z,plan=currentPlan()){
+ const n=-z/.3048-plan.intercept[0],e=x/.3048-plan.intercept[1],a=plan.affine;
+ return [a[0][0]*n+a[0][1]*e,a[1][0]*n+a[1][1]*e]
+}
+function historyPromptUpdate(){
+ const btn=$('historyPrompt'),usable=started&&!paused&&!ride,ctx=usable?activeHistoryContext():'';
+ btn.classList.toggle('hidden',!ctx);btn.classList.toggle('face',ctx==='face');
+ if(ctx==='shaft')btn.innerHTML='<b>H</b> Shaft history';else if(ctx==='face')btn.innerHTML='<b>E</b> Learn about the working face';
+ $('historyToggle').disabled=!usable;
+}
+function openHistory(tab='level',context=activeHistoryContext()){
+ if(!started||paused||ride||historyOpen)return;
+ historyOpen=true;historyContext=context;paused=true;keys.clear();walking=false;resetSteps();if(ac&&master)master.gain.setTargetAtTime(0,ac.currentTime,.07);
+ if(document.pointerLockElement===scene)document.exitPointerLock();
+ $('historyTitle').textContent='No. '+levels[current].level+' Level';
+ $('historySubtitle').textContent=(context==='shaft'?'Main shaft · ':context==='face'?'Working face · ':'')+(levels[current].surveyPreview?'Walkthrough paused · 1930 survey trace':levels[current].upper?'Walkthrough paused · 1923 plan / 1926 elevations':'Walkthrough paused · 1924–26 reconstruction');
+ $('historyDialog').classList.remove('hidden');
+ renderHistory(tab);$('closeHistory').focus();updateHUD()
+}
+function closeHistory(){
+ if(!historyOpen)return;
+ $('historyDialog').classList.add('hidden');historyOpen=false;historyContext='';paused=false;keys.clear();walking=false;resetSteps();if(ac&&master)master.gain.setTargetAtTime(.66,ac.currentTime,.12);updateHUD();scene.focus()
+}
+function recCard(r){
+ const levelText=r.levels.length?'No. '+r.levels.join(' / ')+' Level'+(r.levels.length>1?'s':''):'Mine-wide';
+ const date=r.year<1924?' · Earlier history':r.year>1926?' · Later history':' · Reconstruction period';
+ return '<article class="evidence"><div class="meta">'+escHTML(r.year+' · '+levelText+date)+'</div><h4>'+escHTML(r.title)+'</h4><p>'+escHTML(r.body)+'</p>'+(r.extract?'<blockquote>'+escHTML(r.extract)+'</blockquote>':'')+'<div class="source">'+escHTML(r.source)+(r.url?'<br>'+sourceLink(r.url,r.category==='news'?'Read the full Trove article ↗':'Read the source ↗'):'')+'</div><p class="note">'+escHTML(r.note)+'</p></article>'
+}
+function photoCard(p){
+ return '<article class="evidence photo-card"><img src="'+archiveData.images[p.image]+'" alt="'+escHTML(p.alt)+'"><div class="photo-copy"><h4>'+escHTML(p.title)+'</h4><p>'+escHTML(p.caption)+'</p><p class="source">'+escHTML(p.credit)+'<br>'+sourceLink(p.url,'View the archive source ↗')+'</p></div></article>'
+}
+function renderHistory(tab){
+ if(!archiveTabs.includes(tab))tab='level';
+ historyTab=tab;
+ archiveTabs.forEach(t=>$('hist-'+t).setAttribute('aria-selected',String(t===tab)));
+ const content=$('historyContent'),num=levels[current].level,records=archiveData.records,upper=!!levels[current].upper;
+ $('hist-plan').textContent=(upper||num===16)?'Traced plan':'Original survey plan';
+ content.scrollTop=0;
+ if(tab==='plan'){renderOriginalPlan();return}
+ if(tab==='photos'){
+  content.innerHTML='<h3>Historic photographs</h3><p class="archive-intro">Genuine archival images of Magnet’s workers and surface buildings. These are not generated miner portraits or photographs of the reconstructed underground face. No underground photo has been confirmed for this level.</p><div class="archive-grid">'+archiveData.photos.map(photoCard).join('')+'</div><p class="archive-note">For the undated photograph of the Magnet bagging-floor workers, <a href="https://www.mrt.tas.gov.au/mrtdoc/dominfo/download/ASR2013_02/AS32013_02.pdf#page=163" target="_blank" rel="noopener">see the original archival report</a> (Nic Haygarth collection, Appendix A-16). The photograph is not reproduced here because its rights have not been confirmed. The two published Weekly Courier images predate 1955; the period drill illustration is public domain as credited.</p>';
+  return
+ }
+ if(tab==='level'){
+  const local=records.filter(r=>r.levels.includes(num));
+  let contextIntro=num===15?'No. 15 now includes an extended crosscut and two interconnected passage groups from MRT 762B, tied to numbered stations on the 1925 plan 0040_026. The date of 762B is not established.':num===16?'No. 16 is traced from the February 1930 composite survey. The shaft approach lies beyond the sheet; overlapping crosscuts have been interpreted. Pump chamber, stopes and connecting rise are not reconstructed as surveyed routes.':upper?'This upper level is a selected interpretation of Nye’s 1923 composite drawing. Horizontal registration, overlapping junctions and shaft approaches are approximate; no unverified continuous route to Levels 1–3 is represented.':historyContext==='face'?'The drill station is a representative reconstruction; the reports below describe real work, but do not prove the drill stood at this spot.':historyContext==='shaft'?'The shaft and its landings are based on survey geometry; the reconstructed cage equipment is illustrative.':'Sources below explicitly name this level. Dates earlier or later than 1924–26 are identified.';
+  let featured=historyContext?records.filter(r=>r.context===historyContext&&(r.levels.length===0||r.levels.includes(num))):[];
+  let specific=local.filter(r=>!featured.includes(r));
+  const contextTitle=historyContext==='face'?'Working face':historyContext==='shaft'?'The shaft':'Records for No. '+num;
+  content.innerHTML='<h3>'+contextTitle+'</h3><p class="archive-intro">'+escHTML(contextIntro)+'</p>'+
+   (featured.length?'<div class="archive-grid">'+featured.map(recCard).join('')+'</div>':'')+
+   (featured.length&&specific.length?'<h3 style="margin-top:25px">Other records for No. '+num+'</h3>':'')+
+   stopeHeightHistory(num)+(num===8?'<p class="archive-note"><strong>No. 8 chamber study:</strong> two hatched zones appear in MRT 0040_034 (1924) and 0040_045 page 1. This southern chamber lies over an existing centreline. No historical height, width, open-void condition or connection to No. 7 is established. Timber stulls are illustrative.</p>':'')+([13,14,15,16].includes(num)?'<p class="archive-note"><strong>Stope reconstruction</strong> — MRT 040_030 (31 March 1933) documents longitudinal stope envelopes. The amber minimap areas are illustrative chamber locations, widths and heights over selected drive sections; exact registration and timber locations remain unresolved. '+(num===13?'The mapped drive ends near N208.6 m; the hatch floor starts near N212 m, so the short approach is estimated. ':num===16?'The separate No. 16 back-lode alignment is unresolved; it is not entered or reconstructed here. ':'')+'<br><strong>Timbering:</strong> P. B. Nye, <em>The Silver-Lead Deposits of the Waratah District</em>, Geological Survey Bulletin 33 (1923), printed p. 21, identifies eucalypt, celery-top pine, leatherwood and sassafras for mine timber in the district. Stulls are historically representative wall-to-wall supports; their placement here is illustrative, not recorded for these stopes.</p>':'')+(specific.length?'<div class="archive-grid">'+specific.map(recCard).join('')+'</div>':!local.length?'<p class="archive-intro">No level-specific incident or operating record has yet been selected for this level. Explore the mine-wide records and the original survey plan instead.</p>':'')+
+   (historyContext==='shaft'?'<article class="evidence full" style="margin-top:15px"><h4>Original 1926 longitudinal section</h4><p>Surviving drawing MRT 0040_015 showing the relative arrangement of the workings and shaft. Levels 1–7 are included in the reconstruction from the 1923 plan; No. 16 is traced from MRT 040_014 (1930); elevation and shaft approach remain approximate.</p><img class="section-image" src="'+archiveData.images.section+'" alt="Original 1926 Magnet Mine longitudinal section"><p class="note">Magnet Mine longitudinal section 0040_015 from Mineral Resources Tasmania ©State of Tasmania. Scan resized; released under CC BY Australia 3.0.</p></article>':'')+
+   ((upper||num===16)?'<p class="archive-note">Select <a href="#" id="viewOriginalLink">Traced plan</a> to view your approximate position on our interpreted map. Exact incident coordinates are not claimed.</p>':'<p class="archive-note">Select <a href="#" id="viewOriginalLink">Original survey plan</a> to locate yourself on the actual historical drawing. Exact incident coordinates are not claimed.</p>');
+  $('viewOriginalLink').onclick=e=>{e.preventDefault();renderHistory('plan')};
+  return
+ }
+ let list=records.filter(r=>r.category===tab);
+ // Prioritise the level in the source, then mine-wide records, then other levels.
+ const rank=r=>r.levels.includes(num)?0:r.levels.length===0?1:2;
+ list=list.slice().sort((a,b)=>rank(a)-rank(b)||a.year-b.year);
+ content.innerHTML='<h3>'+(tab==='news'?'Trove newspaper records':'Mining reports and records')+'</h3><p class="archive-intro">'+(tab==='news'?'Short historical extracts and summaries with links to the original digitised articles.':'Official reports, company records and catalogues with their dates and sources.')+' Records specific to your present level appear first, followed by mine-wide records and other levels.</p><div class="archive-grid">'+list.map(recCard).join('')+'</div><p class="archive-note">This is a curated starter collection drawn from the Magnet History research register and original source checks. Source dates describe the historical records, not necessarily the year of the 3D scene.</p>'
+}
+function renderOriginalPlan(){
+ const p=currentPlan(),num=levels[current].level,xy=sourcePixel(player.x,player.z,p);
+ planMarker=[clamp(xy[0],0,p.width),clamp(xy[1],0,p.height)];planScale=1;planRoute=false;
+ const lines=levels[current].lines.map(l=>'<polyline points="'+l.points.map(q=>sourcePixel(q[0],-q[1],p).map(n=>n.toFixed(1)).join(',')).join(' ')+'" fill="none" stroke="#016a81" stroke-width="4.5" '+(l.inferred?'stroke-dasharray="10 8" ':'')+'stroke-linejoin="round" stroke-linecap="round" opacity=".79"/>').join('');
+ const outside=xy[0]<0||xy[0]>p.width||xy[1]<0||xy[1]>p.height;
+ $('historyContent').innerHTML='<h3>No. '+num+' Level · original survey</h3><p class="archive-intro">MRT '+escHTML(p.ref)+' · '+escHTML(p.date)+' · original orientation preserved. The red marker uses the same local survey grid as the traced 3D passages.</p><div class="plan-tools"><button id="planFit">Fit plan</button><button id="planCentre">Centre on me</button><button id="planOut" aria-label="Zoom out">−</button><button id="planIn" aria-label="Zoom in">+</button><span id="zoomValue">100%</span><label class="toggle"><input id="planRoute" type="checkbox">Show traced passages</label></div><div id="planViewport" class="plan-viewport" tabindex="0" aria-label="Scrollable historical survey plan"><div class="plan-canvas" id="planCanvas"><img src="'+p.image+'" alt="Original Magnet Mine survey plan No. '+num+', MRT '+escHTML(p.ref)+'" draggable="false"><svg id="traceOverlay" viewBox="0 0 '+p.width+' '+p.height+'" aria-hidden="true" class="hidden">'+lines+'</svg><div id="planPin" class="plan-pin" style="left:'+(100*planMarker[0]/p.width)+'%;top:'+(100*planMarker[1]/p.height)+'%"><span>You are here</span></div></div></div><div class="plan-note"><span>'+(outside?'Position outside the scan bounds; marker clipped.':'Red dot = approximate current position; blue lines = selected digitised routes (optional).')+'</span><span>Scroll to pan · zoom for plan detail</span></div><p class="archive-note">Original scan from Mineral Resources Tasmania, supplied Magnet mine maps archive. Overlay is approximate; manually digitised centrelines, local grid calibration and level heights are not a modern survey. Not for physical navigation. Magnet Mine level plans 8–15 from Mineral Resources Tasmania ©State of Tasmania. Scans resized and position overlay added. Released under <a href="https://creativecommons.org/licenses/by/3.0/au/" target="_blank" rel="noopener">CC BY Australia 3.0</a>.</p>';
+ if(p.upper){
+   const hc=$('historyContent');
+   hc.querySelector('h3').textContent='No. '+num+' Level · traced reconstruction';
+   hc.querySelector('.archive-intro').textContent='Nye, Geological Survey Bulletin 33 (1923), Plates XXII / XXV · new diagram drawn from selected routes. Overlapping lines and shaft connections limit accuracy. The historical scan itself is not reproduced.';
+   hc.querySelector('img').alt='Interpreted plan of No. '+num+' Level';
+   hc.querySelector('.archive-note').textContent='Source: P. B. Nye, Geological Survey Bulletin No. 33, 1923, Plate XXII (plan of workings, PDF p. 209), Plate XXV (transverse section, PDF p. 210); level elevations from MRT 0040_015 (1926). Dashed brown lines indicate approximate shaft approaches. The red dot indicates a position in the model only. Not for physical navigation.';
+ }
+ if(num===15){const hc=$('historyContent');hc.querySelector('.archive-intro').textContent='0040_026 (1925): earlier shaft and crosscut plan. The extended No. 15 routes come from MRT 762B, tied at numbered stations 1501 and 1502. The blue route overlay includes passages not fully drawn on the earlier sheet. The diagram below distinguishes the two sources.';const det=document.createElement('details');det.style.marginTop='20px';const sum=document.createElement('summary');sum.textContent='No. 15 — reconstructed survey diagram';det.append(sum);const img=document.createElement('img');img.src='https://magnethistory.com.au/mine-walkthrough/assets/plan-15-762b-trace.svg';img.alt='North-up reconstruction from 0040_026 and 762B';img.style.cssText='width:100%;display:block;margin:12px auto';det.append(img);hc.append(det);}
+ if(num===16){const hc=$('historyContent');hc.querySelector('h3').textContent='No. 16 Level · traced survey plan';hc.querySelector('img').alt='North-up interpreted plan of No. 16 Level';hc.querySelector('.archive-intro').textContent='MRT 040_014 · surveyed 14–15 February 1930. This independently drawn north-up trace shows selected routes; brown dashed sections are interpreted. The red dot indicates your approximate position.';hc.querySelector('.archive-note').textContent='Source: Mineral Resources Tasmania, 040_014. Original survey scan not reproduced. The shaft approach and overlapping sections are interpreted, and elevation comes from earlier sections. Pump chamber, stopes and the recorded rise are not modelled as mapped routes. Not for physical navigation.';}
+ const vp=$('planViewport');
+ planFit=Math.max(.05,Math.min(Math.max(50,vp.clientWidth-4)/p.width,Math.max(220,Math.min(500,window.innerHeight*.50||500))/p.height));
+ function fit(){setPlanZoom(1,false)}
+ $('planFit').onclick=fit;$('planCentre').onclick=()=>setPlanZoom(Math.max(2.2,planScale),true);
+ $('planIn').onclick=()=>setPlanZoom(planScale*1.5,true);$('planOut').onclick=()=>setPlanZoom(planScale/1.5,true);
+ $('planRoute').onchange=e=>{planRoute=e.target.checked;$('traceOverlay').classList.toggle('hidden',!planRoute)};
+ fit()
+}
+function setPlanZoom(scale,centre){
+ const p=currentPlan(),vp=$('planViewport'),canvas=$('planCanvas');
+ planScale=clamp(scale,1,Math.max(4,Math.min(9,1.35/planFit)));
+ const w=Math.round(p.width*planFit*planScale),h=Math.round(p.height*planFit*planScale);
+ canvas.style.width=w+'px';canvas.style.height=h+'px';$('zoomValue').textContent=Math.round(planScale*100)+'%';
+ if(centre){vp.scrollLeft=Math.max(0,planMarker[0]*w/p.width-vp.clientWidth/2);vp.scrollTop=Math.max(0,planMarker[1]*h/p.height-vp.clientHeight/2)}
+ else{vp.scrollLeft=0;vp.scrollTop=0}
+ $('planOut').disabled=planScale<=1.001
+}
+function historyKeys(e){
+ if(!historyOpen)return false;
+ if(e.code==='Escape'||e.code==='KeyH'){e.preventDefault();closeHistory();return true}
+ // Tab focus stays within the archive, and arrow keys scroll rather than drive the player.
+ if(e.code==='Tab'){const focus=[...$('historyDialog').querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),[tabindex="0"]')].filter(x=>x.offsetParent!==null);const first=focus[0],last=focus[focus.length-1];if(e.shiftKey&&document.activeElement===first){last?.focus();e.preventDefault()}else if(!e.shiftKey&&document.activeElement===last){first?.focus();e.preventDefault()}}
+ return true
+}
+$('historyToggle').onclick=()=>openHistory();
+$('historyPrompt').onclick=()=>openHistory('level',activeHistoryContext());
+$('closeHistory').onclick=closeHistory;
+archiveTabs.forEach(t=>$('hist-'+t).onclick=()=>renderHistory(t));
+
+spawn(levels.findIndex(l=>l.level===4),true);requestAnimationFrame(render);
+
+
+
