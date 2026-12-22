@@ -118,11 +118,11 @@
 <div class="touch" aria-label="Touch movement controls"><button class="up" data-move="KeyW">▲</button><button class="left" data-move="KeyA">◀</button><button class="down" data-move="KeyS">▼</button><button class="right" data-move="KeyD">▶</button></div>
 <div class="bottom"><small>Historical reconstruction · illustrative tunnel interiors and cage · not for physical navigation</small><div class="tools"><button id="workingFace" title="Go directly to this level’s illustrative drill station">View working face</button><button id="return">Return to cage · R</button><button id="cageButton" class="primary">Enter cage · E</button></div></div></div>
 <div id="start" class="overlay"><section class="dialog" aria-labelledby="welcome-title">
-<p class="eyebrow">Magnet, Tasmania · walkthrough v2.4.0</p>
+<p class="eyebrow">Magnet, Tasmania · walkthrough v2.5.0</p>
 <h2 id="welcome-title">Explore Magnet Mine</h2>
 <p class="welcome-intro">Step inside Magnet Mine and explore 16 underground levels reconstructed from historical mining plans dating from 1923 to 1930. <strong>Over four miles (6.53 km) of underground workings</strong> are represented in the reconstruction, including the South Adit, main shaft and estimated sections. Hear approaching miners, experience the sounds of underground drilling and ride the mine cage between levels.</p>
 <p class="welcome-start"><strong>Getting started:</strong> Your journey begins just inside the No. 4 Adit. The cage starts at No. 4; use Go to level for Nos. 1–3.</p>
-<p class="welcome-tip"><strong>Level 1:</strong> An additional 77 yards (70.6 m) towards Hill’s winze, traced from Nye’s 1923 plan and corroborated against the Bass Metals Datamine archive. Use Go to level → No. 1, then Fit level; the new passage is highlighted in green. No connection to the winze is assumed.</p><p class="welcome-tip"><strong>Survey update:</strong> No. 15 now includes the measured crosscut extension and two groups of interconnected passages from MRT 762B.</p><p class="welcome-tip"><strong>Railway points:</strong> discover 54 representative working turnouts, with moving levers and switch blades. Use Inspect track junction, then E or Throw points to operate them. Sound adds a metallic clunk; exact historical track fittings are not surveyed.</p><p class="welcome-tip"><strong>Ventilation study:</strong> explore the 1933 No. 11 back-lode survey separately from the existing levels. See the mapped air door and two representative rise mouths. Open or close the door with E or its button; optional sound and lamp-lit dust suggest airflow. Rise openings are illustratively offset into side recesses to keep tramway rails clear. The Ventilation study menu also includes the historically documented No. 15–16 and No. 8–South Adit connections, with estimated opening positions. Direction and strength are illustrative; these are local studies, not verified climbable routes.</p><button id="enter" class="primary">Enter No. 4 adit</button>
+<p class="welcome-tip"><strong>Historical names:</strong> Twelve workings named in Nye’s 1923 survey. Look for rough wooden signs on pickets in the passages that are represented, or select Historical names for the full survey reference. Signage is interpretive.</p><p class="welcome-tip"><strong>Level 1:</strong> An additional 77 yards (70.6 m) towards Hill’s winze, traced from Nye’s 1923 plan and corroborated against the Bass Metals Datamine archive. Use Go to level → No. 1, then Fit level; the new passage is highlighted in green. No connection to the winze is assumed.</p><p class="welcome-tip"><strong>Survey update:</strong> No. 15 now includes the measured crosscut extension and two groups of interconnected passages from MRT 762B.</p><p class="welcome-tip"><strong>Railway points:</strong> discover 54 representative working turnouts, with moving levers and switch blades. Use Inspect track junction, then E or Throw points to operate them. Sound adds a metallic clunk; exact historical track fittings are not surveyed.</p><p class="welcome-tip"><strong>Ventilation study:</strong> explore the 1933 No. 11 back-lode survey separately from the existing levels. See the mapped air door and two representative rise mouths. Open or close the door with E or its button; optional sound and lamp-lit dust suggest airflow. Rise openings are illustratively offset into side recesses to keep tramway rails clear. The Ventilation study menu also includes the historically documented No. 15–16 and No. 8–South Adit connections, with estimated opening positions. Direction and strength are illustrative; these are local studies, not verified climbable routes.</p><button id="enter" class="primary">Enter No. 4 adit</button>
 <p class="welcome-tip"><strong>Stopes · 15 reconstructed chambers:</strong> includes a representative No. 4 northern chamber below No. 3, based on the 1926 longitudinal section and 600 North cross-section. All heights, widths and timber arrangements are illustrative. Use Visit stope to explore all fifteen chambers, including Nos. 1 and 2.</p>
 <p class="welcome-tip"><strong>Timbering:</strong> Nye (1923), GSB 33, printed p. 21, records eucalypt, celery-top pine, leatherwood and sassafras as mine timber in the Waratah district. Stull placement in this reconstruction is representative only.</p>
 
@@ -181,6 +181,95 @@
 <script src="assets/drill-audio.js"></script>
 <script src="assets/footsteps.js"></script>
 <script src="assets/miner-rig-v1.js"></script><script src="assets/game-v25-stopes34.js"></script><script>
+// Survey-based historical names (v2.5.0). Survey source: P. B. Nye, GSB33 (1923), Plate XXII, PDF p.209.
+// Coordinates: manually identified plan symbols, approximate affine registration to model using ten
+// landmarks (upper drive, branch tips, adit portals and No.4 shaft). No new excavation geometry.
+const historicalNames=[{"name":"Scheen's Rise","p":[10.65,-0.52],"level":1,"note":"Rise; marked on No. 1 drive.","anchor":[11.24,-0.76],"sign":["SCHEEN'S","RISE"],"pixel":[486,669]},{"name":"No. 3 Winze","p":[15.67,10.64],"level":1,"note":"Winze symbol on No. 1 drive.","anchor":[15.9,10.54],"sign":["NO. 3","WINZE"],"pixel":[548,694]},{"name":"No. 2 Winze","p":[38.76,62.48],"level":1,"note":"Symbol on No. 1 network; branch not represented in current walkthrough.","anchor":null,"sign":null,"pixel":[836,809]},{"name":"No. 1 Winze","p":[55.86,68.2],"level":1,"note":"Winze on No. 1 mapped continuation; sign at nearest centreline.","anchor":[54.29,69.25],"sign":["NO. 1","WINZE"],"pixel":[866,899]},{"name":"Hill's Winze","p":[71.55,97.78],"level":1,"note":"Winze beyond present No. 1 tunnel endpoint. Directional sign only.","anchor":[69,95.9],"sign":["TOWARDS","HILL'S WINZE"],"pixel":[1030,978]},{"name":"Main Winze","p":[83.24,165.94],"level":4,"note":"Winze symbol on No. 4 workings near main shaft; sign positioned along nearest represented approach.","anchor":[81.98,166.87],"sign":["MAIN","WINZE"],"pixel":[1411,1030]},{"name":"North Winze","p":[74.59,186.42],"level":null,"note":"Dashed connection on combined plan; level/opening not established in the current model.","anchor":null,"sign":null,"pixel":[1527,981]},{"name":"Emerson's Pass","p":[83.83,112.84],"level":null,"note":"Pass symbol on combined upper workings; not on a verified modelled passage.","anchor":null,"sign":null,"pixel":[1113,1041]},{"name":"Smith's Pass","p":[88.53,139.68],"level":null,"note":"Pass symbol on combined upper workings; not on a verified modelled passage.","anchor":null,"sign":null,"pixel":[1263,1062]},{"name":"Jones' Pass","p":[92.25,151.52],"level":null,"note":"Pass symbol on combined upper workings; opening level not verified.","anchor":null,"sign":null,"pixel":[1329,1080]},{"name":"Leonard's Pass","p":[116.66,183.43],"level":null,"note":"Pass symbol on combined upper workings; opening level not verified.","anchor":null,"sign":null,"pixel":[1505,1205]},{"name":"Lamb's Pass","p":[124.37,196.61],"level":null,"note":"Pass symbol on combined upper workings; opening level not verified.","anchor":null,"sign":null,"pixel":[1578,1244]}];
+// Interpretive signs are hand-painted, rough-sawn boards on timber pickets.
+// Positioning is illustrative; survey symbols and access geometry are unchanged.
+const handLetters={
+ A:[[[0,0],[.49,1],[1,0]],[[.24,.43],[.76,.43]]],
+ C:[[[.97,.86],[.66,1],[.24,.93],[.04,.65],[.06,.28],[.28,.06],[.72,0],[.99,.16]]],
+ D:[[[0,0],[0,1],[.56,1],[.88,.78],[1,.48],[.86,.19],[.55,0],[0,0]]],
+ E:[[[.96,1],[0,1],[0,0],[1,0]],[[.02,.52],[.77,.54]]],
+ H:[[[.02,0],[.02,1]],[[.98,0],[.98,1]],[[.02,.51],[.98,.50]]],
+ I:[[[.17,1],[.83,1]],[[.50,1],[.50,0]],[[.14,0],[.86,0]]],
+ L:[[[.02,1],[.02,.01],[.99,0]]],
+ M:[[[0,0],[0,1],[.50,.48],[1,1],[1,0]]],
+ N:[[[0,0],[0,1],[1,0],[1,1]]],
+ O:[[[.52,1],[.19,.91],[.02,.62],[.05,.28],[.28,.04],[.65,0],[.94,.24],[1,.56],[.86,.86],[.52,1]]],
+ R:[[[0,0],[0,1],[.65,1],[.97,.79],[.89,.57],[.58,.46],[0,.46]],[[.53,.46],[1,0]]],
+ S:[[[.99,.85],[.74,.99],[.31,.95],[.07,.76],[.16,.58],[.81,.41],[.99,.22],[.80,.04],[.31,0],[.01,.15]]],
+ T:[[[0,1],[1,1]],[[.50,1],[.50,0]]],
+ W:[[[0,1],[.18,0],[.50,.64],[.81,0],[1,1]]],
+ Z:[[[0,1],[1,1],[0,0],[1,0]]],
+ '1':[[[.17,.77],[.54,1],[.54,0]],[[.19,0],[.87,0]]],
+ '3':[[[0,.91],[.61,1],[.94,.84],[.81,.58],[.46,.50],[.87,.43],[1,.20],[.73,0],[.21,.02],[0,.16]]],
+ "'":[[[.55,1],[.35,.77]]],
+ '.':[[[.49,.02],[.53,.07]]]
+};
+function namePlaque(m,f){
+ const p=xz(f.anchor),seg=g.seg.reduce((best,s)=>distance2(...p,...s)<distance2(...p,...best)?s:best,g.seg[0]);if(!seg)return;
+ const tangent=norm(sub(seg[1],seg[0])),seed=timberSeed(p[0],0,p[1]),rand=(k,j=0)=>timberSeed(p[0]+k*.371,p[1]+j*.739,seed);
+ const longest=Math.max(...f.sign.map(s=>s.length)),charW=Math.min(.092,.96/(longest*1.23)),advance=charW*1.23,letterH=charW*1.51,width=longest*advance+.11,height=f.sign.length*(letterH+.071)+.045;
+ // Choose a small shoulder rather than the rail centre. Reverse face if needed.
+ let place=null;
+ findShoulder: for(const sign of [1,-1])for(const offset of [1.02,.92,1.12]){
+  const side=[-tangent[1]*sign,tangent[0]*sign],base=[tangent[0]*sign,tangent[1]*sign],angle=(seed-.5)*.27+.13;
+  const v=[base[0]*Math.cos(angle)-base[1]*Math.sin(angle),base[0]*Math.sin(angle)+base[1]*Math.cos(angle)],n=[-v[1],v[0]];
+  const x=p[0]-side[0]*offset,z=p[1]-side[1]*offset;
+  const corners=[-width/2,width/2].flatMap(u=>[-.085,.04].map(d=>[x+v[0]*u+n[0]*d,z+v[1]*u+n[1]*d]));
+  if(corners.every(q=>inside(g,q[0],q[1],.08))&&corners.every(q=>Math.min(...g.seg.map(([a,b])=>distance2(...q,a,b)))>.62**2)){place={x,z,v,n};break findShoulder}
+ }
+ if(!place)return;const {x,z,v,n}=place,base=floorY(x,z),y=base+1.14,rot=Math.atan2(v[1],v[0]);
+ const pt=(u,b,d=0)=>[x+v[0]*u+n[0]*d,y+b,z+v[1]*u+n[1]*d];
+ // Two split, slightly leaning wooden pickets visibly embedded in the floor.
+ for(const s of [-1,1]){
+  const u=s*width*.30,foot=pt(u-(rand(s,15)-.5)*.04,0,-.077),head=pt(u+(rand(s,16)-.5)*.045,height/2+.05,-.077);
+  roughTimber(m,[foot[0],floorY(foot[0],foot[2])-.09,foot[2]],head,.085,.075);
+ }
+ // Rough-edged boards with uneven lengths and a real horizontal split between planks.
+ for(let row=0;row<f.sign.length;row++){
+  const plankH=height/f.sign.length-.009,centre=height/2-(row+.5)*height/f.sign.length,
+  left=-width/2+(rand(row,4)-.5)*.035,right=width/2+(rand(row,5)-.5)*.035,sections=11;
+  const front=[],back=[];
+  for(let i=0;i<=sections;i++){
+   const u=left+(right-left)*i/sections,lo=centre-plankH/2+(rand(i,row+2)-.5)*.019,hi=centre+plankH/2+(rand(i,row+8)-.5)*.017;
+   front.push([pt(u,lo,.035),pt(u,hi,.035)]);back.push([pt(u,lo,-.045),pt(u,hi,-.045)]);
+  }
+  for(let i=0;i<sections;i++){
+   const a=front[i],b=front[i+1],c=back[i],d=back[i+1];
+   m.quad(a[0],b[0],b[1],a[1],20,[n[0],0,n[1]]);
+   m.quad(c[1],d[1],d[0],c[0],20,[-n[0],0,-n[1]]);
+   m.quad(a[1],b[1],d[1],c[1],20);m.quad(c[0],d[0],b[0],a[0],20);
+  }
+  for(const i of [0,sections])m.quad(front[i][0],front[i][1],back[i][1],back[i][0],21);
+  // Small, dark hand-forged-looking nail heads above each stake.
+  for(const s of [-1,1]){const nail=pt(s*width*.30,centre+plankH*.32,.039);m.box(...nail,.014,.014,.007,3,rot)}
+  // Uneven off-white brushstrokes, painted flat rather than raised square pixels.
+  const str=f.sign[row],start=-((str.length-1)*advance+charW)/2;
+  for(let k=0;k<str.length;k++){
+   const glyph=handLetters[str[k]];if(!glyph)continue;
+   const ox=start+k*advance+(rand(k,row+20)-.5)*.007,oy=centre-letterH/2+(rand(k,row+25)-.5)*.012;
+   const tilt=(rand(k,row+30)-.5)*.13,scale=.94+rand(k,row+35)*.10;
+   const coord=([a,b])=>[ox+(a+tilt*b)*charW,oy+b*letterH*scale];
+   for(let j=0;j<glyph.length;j++)for(let t=0;t<glyph[j].length-1;t++){
+    const a=coord(glyph[j][t]),b=coord(glyph[j][t+1]),du=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(du,dy);if(len<.0001)continue;
+    const w0=.008+rand(k*17+j*3+t,row+40)*.0035,w1=.0075+rand(k*13+j*5+t,row+44)*.004,nx=-dy/len,ny=du/len;
+    m.quad(pt(a[0]+nx*w0,a[1]+ny*w0,.037),pt(b[0]+nx*w1,b[1]+ny*w1,.037),pt(b[0]-nx*w1,b[1]-ny*w1,.037),pt(a[0]-nx*w0,a[1]-ny*w0,.037),7,[n[0],0,n[1]]);
+   }
+  }
+ }
+}
+let namedGeometry=null,namedBuffer=null;const originalDrawPoints=drawPoints;
+drawPoints=function(dt){originalDrawPoints(dt);
+ if(g!==namedGeometry){if(namedBuffer)namedBuffer.free();namedBuffer=null;namedGeometry=g;
+ if(g===geometry[current]){const m=new Mesh();for(const feature of historicalNames)if(feature.level===levels[current].level&&feature.sign)namePlaque(m,feature);if(m.v.length)namedBuffer=m.upload();}}
+ if(namedBuffer&&!ride&&!ventMode&&!stopeStudy)namedBuffer.draw();
+};
+const nameNotice=document.createElement('div');nameNotice.id='nameNotice';nameNotice.style.cssText='position:absolute;bottom:155px;left:50%;transform:translateX(-50%);text-align:center;max-width:75%;padding:8px 12px;background:#151a17ee;color:#f0e3c8;border:1px solid #9b8158;border-radius:4px;font-size:12px;pointer-events:none;display:none;z-index:3';document.body.append(nameNotice);
+if(gl)setInterval(()=>{const feature=historicalNames.filter(f=>f.anchor&&f.level===levels[current].level).map(f=>({f,d:Math.hypot(player.x-f.anchor[0],player.z+f.anchor[1])})).sort((a,b)=>a.d-b.d)[0];let show=started&&!paused&&!ride&&!historyOpen&&!ventMode&&!stopeStudy&&feature&&feature.d<4;nameNotice.style.display=show?'block':'none';if(show)nameNotice.textContent=feature.f.name+' · '+feature.f.note+' · Nye, 1923, Plate XXII';},200);
+</script><script>
 (function(){
 const nav=document.createElement('nav');nav.id='visitorNav';nav.setAttribute('aria-label','Mine navigation');
 const select=document.createElement('select');select.setAttribute('aria-label','Go to level');select.innerHTML='<option value="">Go to level</option>'+levels.map((l,i)=>'<option value="'+i+'">Level '+l.level+'</option>').join('');
@@ -194,6 +283,30 @@ function release(){keys.clear();walking=false;dragging=false;if(document.pointer
  // Drag-to-look is the default: never trap the visitor's cursor.
 lock=function(){};
 exit.addEventListener('click',async e=>{e.preventDefault();save();release();try{if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}location.href=exit.href});
+const namedBtn=document.createElement('button');namedBtn.textContent='Historical names';namedBtn.title='12 named features from Nye’s 1923 survey';nav.insertBefore(namedBtn,help);
+const namedOverlay=document.createElement('div');namedOverlay.className='overlay hidden';namedOverlay.style.zIndex='40';namedOverlay.innerHTML='<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="namedHeading" style="width:min(860px,96vw);max-width:860px;touch-action:pan-y;overscroll-behavior:contain"><h2 id="namedHeading" style="font-size:30px">Named underground workings</h2><p>Survey names and approximate plot positions from P. B. Nye (1923), GSB33, Plate XXII. This is a combined-plan reference, not a claim that all openings are on the same level.</p><canvas id="namesOverview" width="780" height="460" style="width:100%;background:#101615;border:1px solid #5b5d50"></canvas><p style="font-size:12px;color:#b6b3a7">Cyan circles: survey feature locations. Faint lines: present model, Levels 1–4. Rough picket-mounted wooden signs are interpretive aids, not documented original signage. Map-only features remain outside verified modelled access.</p><div id="nameList" style="display:grid;gap:6px;margin:12px 0"></div><button id="closeNamed" class="primary">Return underground</button></section>';document.body.append(namedOverlay);
+let namedWasPaused=false;namedBtn.onclick=()=>{if(!gl){namedOverlay.classList.remove('hidden');paintNamedOverview();$('closeNamed').focus();return;}if(ride||historyOpen||!ap.classList.contains('hidden')||!menu.classList.contains('hidden'))return;namedWasPaused=paused;paused=true;release();namedOverlay.classList.remove('hidden');paintNamedOverview()};
+$('closeNamed').onclick=()=>{namedOverlay.classList.add('hidden');if(gl){paused=namedWasPaused;scene.focus()}else{namedBtn.focus()}};
+for(const [i,f] of historicalNames.entries()){const line=document.createElement('div');line.style.cssText='border-top:1px solid #5a5549;padding:6px 0;font-size:13px';const bold=document.createElement('strong');bold.textContent=(i+1)+'. '+f.name+' — '+(f.level?'No. '+f.level+' level / ':'')+(f.sign?(f.name==="Hill's Winze"?'directional sign':'interpretive sign'):'survey reference only');line.append(bold,document.createElement('br'),document.createTextNode(f.note));$('nameList').append(line)}
+function paintNamedOverview(){
+ const cv=$('namesOverview'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;
+ const minN=-65,maxN=245,minE=-36,maxE=188,sc=Math.min((w-40)/(maxN-minN),(h-40)/(maxE-minE));
+ const p=([e,n])=>[20+(n-minN)*sc,20+(e-minE)*sc];ctx.clearRect(0,0,w,h);ctx.fillStyle='#101615';ctx.fillRect(0,0,w,h);ctx.lineWidth=2;
+ for(const l of levels.slice(0,4)){ctx.strokeStyle=l.colour+'77';for(const line of l.lines){ctx.beginPath();ctx.moveTo(...p(line.points[0]));for(const pt of line.points.slice(1))ctx.lineTo(...p(pt));ctx.stroke()}}
+ const marks=historicalNames.map((f,i)=>({f,i,xy:p(f.p)}));const occupied=marks.map(({xy:[x,y]})=>[x-9,y-9,x+9,y+9]);
+ const collides=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+ ctx.font='bold 12px system-ui';
+ for(const {f,i,xy:[x,y]} of marks){const tw=ctx.measureText(f.name).width;
+  const opts=[];for(const radius of [13,23,35,48,62,80])for(const [dx,dy] of [[1,-1],[-1,1],[1,1],[-1,-1],[0,1],[0,-1]]){const tx=dx===1?x+radius:dx===-1?x-radius-tw:x-tw/2,ty=y+dy*radius;opts.push([tx,ty])}
+  const selected=opts.find(([tx,ty])=>tx>=4&&tx+tw<=w-4&&ty>=16&&ty<=h-25&&!occupied.some(r=>collides([tx-3,ty-13,tx+tw+3,ty+3],r)));
+  if(selected){const [tx,ty]=selected;occupied.push([tx-3,ty-13,tx+tw+3,ty+3]);ctx.strokeStyle='#82bec044';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(Math.max(tx,Math.min(x,tx+tw)),ty-5);ctx.stroke();ctx.fillStyle='#101615e8';ctx.fillRect(tx-2,ty-12,tw+4,15);ctx.fillStyle='#bceff0';ctx.fillText(f.name,tx,ty)}
+ }
+ for(const {i,xy:[x,y]} of marks){ctx.fillStyle='#8ee6eb';ctx.beginPath();ctx.arc(x,y,7.4,0,TAU);ctx.fill();ctx.fillStyle='#101615';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.fillText(String(i+1),x,y+3);ctx.textAlign='start'}
+ ctx.fillStyle='#c4c1b4';ctx.font='12px system-ui';ctx.fillText('North → · approximate local mine grid',15,h-10);
+}
+
+document.addEventListener('keydown',e=>{if(namedOverlay.classList.contains('hidden'))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();$('closeNamed').click()}else if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyE','KeyR','KeyH','KeyM','KeyL'].includes(e.code)){e.preventDefault();e.stopImmediatePropagation()}},true);
+if(!gl){const fallback=document.createElement('button');fallback.className='primary';fallback.textContent='View historical names and survey map';fallback.onclick=namedBtn.onclick;$('error').querySelector('.dialog').append(fallback);return;}
 function jump(i){if(ride||!started||historyOpen||!ap.classList.contains('hidden')||!Number.isInteger(i)||!levels[i])return;release();paused=false;$('start').classList.add('hidden');$('cageDialog').classList.add('hidden');menu.classList.add('hidden');spawn(i,true);save();scene.focus()}
 select.onchange=()=>{if(select.value!=='')jump(Number(select.value));select.value=''};
 const stopeButton=document.createElement('select');stopeButton.id='stopeVisit';stopeButton.style.maxWidth='230px';stopeButton.setAttribute('aria-label','Visit a stope');stopeButton.innerHTML='<option value="">Visit stope</option>'+stopeExperiments.map(s=>'<option value="'+s.id+'">'+s.name+' · '+stopeHeightLabel(s)+'</option>').join('');nav.insertBefore(stopeButton,help);
@@ -278,6 +391,7 @@ drawMap=function(){
  for(const d of g.drills){const p=proj([d.x,d.z]);ctx.fillStyle='#d0a66d';ctx.beginPath();ctx.arc(p[0],p[1],5,0,TAU);ctx.fill();label('Drill*',p,'15px system-ui','#d0a66d')}
  if(level.level===4&&level.entry){const p=proj(xz(level.entry));ctx.fillStyle='#62e7c1';ctx.beginPath();ctx.arc(p[0],p[1],7,0,TAU);ctx.fill();label('No. 4 Adit entrance',p,'bold 16px system-ui','#62e7c1')}
  if(ventMode){for(const f of (extraStudy?[{name:'Estimated opening',p:extraStudy.marker}]:[{name:'Air door',p:ventData.door},...ventData.rises.map(r=>({name:r.name,p:r.top}))])){const q=proj(xz(f.p));ctx.fillStyle='#82e1bc';ctx.beginPath();ctx.arc(q[0],q[1],5,0,TAU);ctx.fill();label(f.name,q,'bold 16px system-ui','#82e1bc')}}
+ if(!stopeStudy&&!ventMode){for(const f of historicalNames.filter(f=>f.level===level.level)){const q=proj(xz(f.p));if(q[0]<0||q[0]>w||q[1]<0||q[1]>h)continue;ctx.strokeStyle='#83dce4';ctx.fillStyle='#83dce4';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],5,0,TAU);if(f.anchor&&f.name!=="Hill's Winze")ctx.fill();else ctx.stroke();label(f.name,q,'bold 15px system-ui','#a8eff1')}}
  const here=proj([player.x,player.z]);
  ctx.save();ctx.translate(...here);ctx.rotate(player.yaw);ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(-8,9);ctx.lineTo(0,5);ctx.lineTo(8,9);ctx.closePath();ctx.fill();ctx.restore();
  if(here[0]<0||here[0]>w||here[1]<0||here[1]>h){ctx.font='16px system-ui';ctx.fillStyle='#101615e8';ctx.fillRect(6,6,202,26);ctx.fillStyle='#fff6dc';ctx.fillText('You are off map · Centre',13,24)}
