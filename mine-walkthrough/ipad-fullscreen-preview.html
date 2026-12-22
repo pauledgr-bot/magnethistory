@@ -463,12 +463,13 @@ const isIPadOS=/iPad/i.test(navigator.userAgent)||
 if(isIPadOS){
   const fullButton=$('full');
   const root=document.documentElement;
+  fullButton.textContent='Expand view';
   fullButton.setAttribute('aria-pressed','false');
   fullButton.title='Expand the mine view within the browser';
   fullButton.onclick=()=>{
     release();
     const active=root.classList.toggle('ipad-immersive');
-    fullButton.textContent=active?'Exit full screen':'Full screen';
+    fullButton.textContent=active?'Restore view':'Expand view';
     fullButton.setAttribute('aria-pressed',String(active));
     fullButton.title=active?'Restore mine navigation':'Expand the mine view within the browser';
     layout();
