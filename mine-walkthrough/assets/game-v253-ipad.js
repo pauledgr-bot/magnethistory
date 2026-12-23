@@ -1412,7 +1412,7 @@ for(let i=0;i<geometry.length;i++){const gg=geometry[i];gg.drills=selectDrills(l
 let stopeStudy=null;
 let current=0,g=geometry[0],mesh=null,rideMesh=null,player={x:0,z:0,yaw:0,pitch:0,walked:0},started=false,paused=true,lamp=true,showMap=true,ride=null,walking=false,headBob=0;
 let ventMode=false,ventDoorOpen=false,ventDoorAngle=0,ventLeaf=null,ventLeafAngle=-1,ventEffects=true,ventWindNodes=null,ventDust=null,ventDustStamp=-1;
-function spawn(i,fromEntry=false){stopeStudy=null;clearPointBuffers();clearVentAudio();extraStudy=null;ventLayout=originalVentLayout;ventMode=false;ventDoorOpen=false;ventDoorAngle=0;clearVentVisuals();if(mesh)mesh.free();current=i;g=geometry[i];let m=shellMesh(g);railAndTimber(m,g);stopeStulls(m,g);if(!levels[i].noCage)addStation(m,g,levels[i].level);addDrillEquipment(m,g);if(i===portalLevel)addPortalYard(m);mesh=m.upload();let p=g.landing,v=g.heading;if(fromEntry&&levels[i].entry&&levels[i].level===4){p=xz(levels[i].entry);let b=xz(levels[i].lines[0].points[1]);v=norm(sub(b,p))}player.x=p[0]+v[0]*1.15;player.z=p[1]+v[1]*1.15;player.yaw=Math.atan2(v[0],-v[1]);player.pitch=0;headBob=0;resetSteps();miners=initMiners(levels[i],g);advanceMiners(0);updateHUD();drawMap()}
+function spawn(i,fromEntry=false){stopeStudy=null;clearPointBuffers();clearVentAudio();extraStudy=null;ventLayout=originalVentLayout;ventMode=false;ventDoorOpen=false;ventDoorAngle=0;clearVentVisuals();if(mesh)mesh.free();current=i;g=geometry[i];let m=shellMesh(g);railAndTimber(m,g);stopeStulls(m,g);if(!levels[i].noCage)addStation(m,g,levels[i].level);addDrillEquipment(m,g);if(i===portalLevel)addPortalYard(m);mesh=m.upload();let p=g.landing,v=g.heading;if(fromEntry&&levels[i].entry&&levels[i].level===4){p=xz(levels[i].entry);let b=xz(levels[i].lines[0].points[1]);v=norm(sub(b,p))}player.x=p[0]+v[0]*1.15;player.z=p[1]+v[1]*1.15;player.yaw=Math.atan2(v[0],-v[1]);player.pitch=0;headBob=0;resetSteps();miners=initMiners(levels[i],g);advanceMiners(0);updateHUD();drawMap();if(started)window.magnetTrack?.('mine_level_visited',{mine_level:levels[i].level});}
 function visitStope(id='S13N'){
  if(!started||ride||historyOpen)return;
  const s=stopeExperiments.find(q=>q.id===id);if(!s)return;
@@ -1645,6 +1645,7 @@ function closeCage(){$('cageDialog').classList.add('hidden');paused=false;clearI
 function startRide(i){
  if(!Number.isInteger(i)||i<0||i>=levels.length||i===current||ride||levels[i].noCage||levels[current].noCage)return;
  const a=levels[current],b=levels[i],diff=b.z_m-a.z_m,dir=diff<0?-1:1;
+ window.magnetTrack?.('cage_used',{from_level:a.level,to_level:b.level});
  ride={from:current,to:i,elapsed:0,travel:Math.min(25,Math.max(6,Math.abs(diff)/7.8)),diff,dir,phase:'closing',lastPassed:null,brakePlayed:false};
  ride.duration=ride.travel+4.1;
  $('cageDialog').classList.add('hidden');paused=false;clearInput();player.yaw=.04;player.pitch=-.05;
@@ -1701,7 +1702,7 @@ for(const b of document.querySelectorAll('[data-move]')){
 }
 document.querySelector('.touch').addEventListener('contextmenu',suppressWalkMenu);
 document.querySelector('.touch').addEventListener('touchcancel',clearInput);
-$('enter').onclick=()=>{if(!started){enableSound()}started=true;paused=false;$('start').classList.add('hidden');scene.focus();updateHUD()};$('help').onclick=()=>{if(ride)return;paused=true;clearInput();if(document.pointerLockElement===scene)document.exitPointerLock();$('enter').textContent='Continue exploring';$('start').classList.remove('hidden');updateHUD()};
+$('enter').onclick=()=>{if(!started){enableSound();window.magnetTrack?.('walkthrough_started',{mine_level:levels[current].level});window.magnetTrack?.('mine_level_visited',{mine_level:levels[current].level});}started=true;paused=false;$('start').classList.add('hidden');scene.focus();updateHUD()};$('help').onclick=()=>{if(ride)return;paused=true;clearInput();if(document.pointerLockElement===scene)document.exitPointerLock();$('enter').textContent='Continue exploring';$('start').classList.remove('hidden');updateHUD()};
 $('cageButton').onclick=openCage;$('cancelCage').onclick=closeCage;$('return').onclick=resetLanding;$('workingFace').onclick=viewWorkingFace;$('lampToggle').onclick=toggleLamp;$('mapToggle').onclick=toggleMap;$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){$('full').textContent='Unavailable'}};
 // Recorded modern bootfalls; the other mine sounds and acoustic response are synthesized.
 let sound=false,ac=null,master=null,dry=null,wetBus=null,ambientGain=null,rideGain=null,rideOsc=null,rideNoiseGain=null,dripTimer=3.2,rattleTimer=0,detailSoundTimer=21;
