@@ -121,12 +121,20 @@
 <style>
 html,body{height:100dvh;overscroll-behavior:none}
 #scene,.touch,.touch button,#hud button,#visitorNav button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#visitorNav{padding:6px 10px;gap:6px;align-items:center;max-height:55dvh;overflow:auto}
-#visitorNav:not(.phone-open)>:not(#phoneMenu):not(.phoneBrand){display:none}
+#visitorNav{padding:6px 10px;gap:6px;align-items:center;flex-wrap:nowrap;overflow:visible}
 #visitorNav .phoneBrand{font:20px Georgia,serif;color:var(--brass);margin-right:auto}
-#visitorNav #phoneMenu{min-height:44px;margin-left:auto}
+#visitorNav #phoneMenu{min-height:44px;margin-left:auto;min-width:88px}
+#visitorNav #phoneMenu[aria-expanded="true"]{border-color:var(--brass);color:var(--brass)}
 #visitorNav .navHint{display:none}
-#visitorNav.phone-open select,#visitorNav.phone-open button,#visitorNav.phone-open a{min-height:44px}
+#phoneDrawer{position:absolute;top:100%;left:0;right:0;padding:8px 10px;background:#171b19f7;border-bottom:1px solid #796d56;box-shadow:0 8px 20px #0007;max-height:min(55dvh,calc(100dvh - 70px));overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#phoneDrawer:not([hidden]),#phoneAdvanced:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#visitorNav [hidden]{display:none!important}
+#phoneDrawer>*,#phoneAdvanced>*{min-width:0;max-width:100%!important}
+#phoneDrawer button,#phoneDrawer select,#phoneDrawer a{min-height:44px;width:100%;margin:0;font-size:14px;padding:7px 8px;white-space:normal;text-align:center}
+#phoneDrawer a{display:flex;align-items:center;justify-content:center}
+#phoneAdvanced{grid-column:1/-1;border-top:1px solid #5a5549;padding-top:7px}
+#phoneAdvancedToggle[aria-expanded="true"]{color:var(--brass);border-color:var(--brass)}
+@media(orientation:landscape){#phoneDrawer:not([hidden]),#phoneAdvanced:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}#phoneDrawer{max-height:65dvh}}
 .top{top:calc(var(--navHeight,56px) + 6px);left:8px;right:8px;display:block}
 .readout{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:7px 10px;pointer-events:auto}
 .readout h1,.readout>p:not(#walked){display:none}
@@ -156,7 +164,7 @@ html,body{height:100dvh;overscroll-behavior:none}
 <div class="touch" aria-label="Touch movement controls"><button class="up" data-move="KeyW">▲</button><button class="left" data-move="KeyA">◀</button><button class="down" data-move="KeyS">▼</button><button class="right" data-move="KeyD">▶</button></div>
 <div class="bottom"><div class="tools"><button id="workingFace" title="Go directly to this level’s illustrative drill station">View working face</button><button id="return">Return to cage · R</button><button id="cageButton" class="primary">Enter cage · E</button></div></div></div>
 <div id="start" class="overlay"><section class="dialog" aria-labelledby="welcome-title">
-<p class="eyebrow">Magnet, Tasmania · iPhone prototype v0.1</p>
+<p class="eyebrow">Magnet, Tasmania · iPhone prototype v0.2</p>
 <h2 id="welcome-title">Explore Magnet Mine</h2>
 <p class="welcome-intro">Step inside Magnet Mine and explore 16 underground levels reconstructed from historical mining plans dating from 1923 to 1930. <strong>Over four miles (6.53 km) of underground workings</strong> are represented in the reconstruction, including the South Adit, main shaft and estimated sections. Hear approaching miners, experience the sounds of underground drilling and ride the mine cage between levels.</p>
 <p class="welcome-start"><strong>Getting started:</strong> Your journey begins just inside the No. 4 Adit. The cage starts at No. 4; use Go to level for Nos. 1–3.</p>
@@ -647,15 +655,30 @@ setInterval(()=>{stopeButton.disabled=!!ride||historyOpen||!ap.classList.contain
 (function(){
 const nav=document.getElementById('visitorNav'), read=document.querySelector('.readout');
 const brand=document.createElement('span');brand.className='phoneBrand';brand.textContent='Magnet Mine';
-const menu=document.createElement('button');menu.id='phoneMenu';menu.textContent='☰ Menu';menu.setAttribute('aria-expanded','false');
-nav.prepend(brand,menu);
-function close(){nav.classList.remove('phone-open');menu.setAttribute('aria-expanded','false')}
-menu.onclick=()=>{const open=nav.classList.toggle('phone-open');menu.setAttribute('aria-expanded',String(open));keys.clear();dragging=false};
-for(const id of ['soundToggle','minersToggle','qualityToggle'])nav.append(document.getElementById(id));
-nav.addEventListener('click',e=>{if(e.target.closest('button,a')&&!e.target.closest('#phoneMenu'))close()});
-nav.addEventListener('change',close);
+const menu=document.createElement('button');menu.id='phoneMenu';menu.type='button';menu.textContent='☰ Menu';menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-controls','phoneDrawer');
+const drawer=document.createElement('div');drawer.id='phoneDrawer';drawer.hidden=true;
+const advanced=document.createElement('div');advanced.id='phoneAdvanced';advanced.hidden=true;
+const advancedToggle=document.createElement('button');advancedToggle.id='phoneAdvancedToggle';advancedToggle.type='button';advancedToggle.textContent='Advanced options ▾';advancedToggle.setAttribute('aria-expanded','false');advancedToggle.setAttribute('aria-controls','phoneAdvanced');
+const items=[...nav.children];
+const find=label=>items.find(el=>el.textContent===label);
+const move=(parent,...nodes)=>{for(const node of nodes){if(node)parent.append(node)}};
+move(drawer,items.find(el=>el.getAttribute('aria-label')==='Go to level'),document.getElementById('stopeVisit'),find('Historical names'),document.getElementById('help'),advancedToggle,nav.querySelector('.exitMine'));
+move(drawer,document.getElementById('throwPoints'),document.getElementById('ventDoorButton'),document.getElementById('ventAirButton'),find('Return to level'));
+move(advanced,document.getElementById('aditEvidence'),find('Engineering'),items.find(el=>el.getAttribute('aria-label')==='Inspect representative track junction'),document.getElementById('ventVisit'),document.getElementById('mainMenu'),document.getElementById('soundToggle'),document.getElementById('minersToggle'),document.getElementById('qualityToggle'));
+for(const item of items){if(item.parentElement===nav)advanced.append(item)}
+drawer.append(advanced);
+nav.prepend(brand,menu);nav.append(drawer);
+function setAdvanced(open){advanced.hidden=!open;advancedToggle.textContent=open?'Advanced options ▴':'Advanced options ▾';advancedToggle.setAttribute('aria-expanded',String(open))}
+function close(){drawer.hidden=true;nav.classList.remove('phone-open');menu.textContent='☰ Menu';menu.setAttribute('aria-expanded','false');setAdvanced(false)}
+menu.onclick=()=>{if(!drawer.hidden){close();return}drawer.hidden=false;nav.classList.add('phone-open');menu.textContent='✕ Close';menu.setAttribute('aria-expanded','true');keys.clear();dragging=false};
+advancedToggle.onclick=()=>setAdvanced(advanced.hidden);
+drawer.addEventListener('click',e=>{if(e.target.closest('button,a')&&!e.target.closest('#phoneAdvancedToggle'))close()});
+drawer.addEventListener('change',close);
+document.addEventListener('pointerdown',e=>{if(!drawer.hidden&&!nav.contains(e.target))close()},{capture:true});
+const stripKey=b=>{if(!b)return;const label=b.textContent.replace(/ · [ER]$/,'');if(label!==b.textContent)b.textContent=label};
+for(const id of ['return','cageButton','throwPoints','ventDoorButton']){const b=document.getElementById(id);if(!b)continue;stripKey(b);new MutationObserver(()=>stripKey(b)).observe(b,{childList:true,characterData:true,subtree:true})}
 const details=document.createElement('button');details.id='phoneDetails';details.textContent='Details';details.setAttribute('aria-expanded','false');read.append(details);
-details.onclick=()=>{details.setAttribute('aria-expanded',String(read.classList.toggle('expanded')))};
+details.onclick=()=>{const open=read.classList.toggle('expanded');details.setAttribute('aria-expanded',String(open));details.textContent=open?'Hide details':'Details'};
 for(const [id,label] of [['historyToggle','History'],['mapToggle','Map'],['lampToggle','Lamp']]){const b=document.getElementById(id);b.textContent=label}
 for(const b of document.querySelectorAll('[data-move]')){b.setAttribute('aria-label',({KeyW:'Walk forward',KeyA:'Move left',KeyS:'Walk backward',KeyD:'Move right'})[b.dataset.move]);b.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});b.addEventListener('contextmenu',e=>e.preventDefault());}
 document.addEventListener('contextmenu',e=>{if(e.target.closest('#scene,.touch,#hud button,#visitorNav button'))e.preventDefault()});
