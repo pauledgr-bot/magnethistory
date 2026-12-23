@@ -18,10 +18,16 @@
 <!-- End Magnet History Google Analytics 4 -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Magnet Mine — Virtual Underground Experience</title>
 <script>
-/* Use the separately tested iPad edition. Mac and Windows retain the original desktop walkthrough. */
+/* Route iPhones and iPads to their separately tested editions. Mac and Windows retain the original desktop walkthrough. */
 (function(){
+  const iphone=/iPhone/i.test(navigator.userAgent);
   const ipad=/iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(ipad&&location.protocol==='https:'){
+  if(location.protocol!=='https:')return;
+  if(iphone){
+    if(new URLSearchParams(location.search).get('edition')!=='desktop')location.replace('iphone-preview.html'+location.search+location.hash);
+    return;
+  }
+  if(ipad){
     location.replace('ipad.html'+location.search+location.hash);
   }
 })();
