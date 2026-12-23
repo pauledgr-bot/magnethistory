@@ -656,6 +656,20 @@ setInterval(()=>{stopeButton.disabled=!!ride||historyOpen||!ap.classList.contain
 })();</script><script>
 (function(){
 const nav=document.getElementById('visitorNav'), read=document.querySelector('.readout');
+// The 3D engine stops before its state is initialised if WebGL is unavailable.
+// Keep the existing survey/engineering fallback, without wiring 3D-only controls.
+if(!gl){
+  nav.classList.add('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('start').classList.add('hidden');
+  document.documentElement.style.setProperty('--navHeight','0px');
+  const fallback=document.getElementById('error').querySelector('.dialog');
+  const back=document.createElement('a');
+  back.href='/#research';back.textContent='← Back to website';
+  back.style.cssText='display:block;margin-top:16px;color:var(--brass)';
+  fallback.append(back);
+  return;
+}
 const brand=document.createElement('span');brand.className='phoneBrand';brand.textContent='Magnet Mine';
 const menu=document.createElement('button');menu.id='phoneMenu';menu.type='button';menu.textContent='☰ Menu';menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-controls','phoneDrawer');
 const drawer=document.createElement('div');drawer.id='phoneDrawer';drawer.hidden=true;
