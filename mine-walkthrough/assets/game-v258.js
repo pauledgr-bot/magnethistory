@@ -19,7 +19,7 @@ precision highp float;
 varying vec3 vPos;varying vec3 vNorm;varying float vMat;
 uniform vec3 uEye,uForward,uStation,uLanding,uMiner0,uMiner1,uWorkLight;uniform float uStopeView,uLamp,uRide,uTime,uShaftShift,uLandingOn,uMinerOn0,uMinerOn1,uWorkOn;
 uniform vec4 uFixed0,uFixed1,uFixed2;
-uniform sampler2D uRock,uMiners,uDriller,uYardAtlas,uPortalPhoto;uniform float uYardReady,uPhotoMode;uniform vec4 uPortal;uniform float uPortalOn;
+uniform sampler2D uRock,uMiners,uDriller,uYardAtlas,uPortalPhoto,uPortalExtension;uniform float uYardReady,uPhotoMode,uPortalExtensionReady;uniform vec4 uPortal;uniform float uPortalOn;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 // Three-dimensional surface materials use a compact shared diffuse atlas.
@@ -37,17 +37,34 @@ void main(){
   float t=dot(rel,outDir),fold=.90;
   bool apron=vMat>48.5;
   vec2 uv=vec2(x/photoW+.5,apron?fold+(1.-fold)*clamp((2.55-t)/1.53,0.,1.):fold-(p.y+.075)/photoH);
-  vec2 outside=max(max(-uv,uv-1.),vec2(0.));
+  // Never stretch a photograph's border pixels. Feather its finite edge into
+  // the existing textured 3D landscape; the original archival texture is unchanged.
+  float edgeX=min(uv.x,1.-uv.x);
+  float edgeY=uv.y;
   vec3 c=texture2D(uPortalPhoto,clamp(uv,vec2(.002),vec2(.998))).rgb;
-  float rim=1.-.24*smoothstep(.01,.26,max(outside.x,outside.y));
+  float coverage=smoothstep(0.,.075,edgeX)*smoothstep(0.,.085,edgeY);
+  if(uPortalExtensionReady>.5){
+   // Registered wider scenery is sampled only around the original photograph.
+   // Keep the real people and historical detail in the entire original rectangle.
+   vec2 extUV=vec2(.23889,.19444)+uv*vec2(.57222,.81667);
+   float extX=min(extUV.x,1.-extUV.x),extY=extUV.y;
+   float extCoverage=smoothstep(0.,.055,extX)*smoothstep(0.,.065,extY);
+   vec3 ext=texture2D(uPortalExtension,clamp(extUV,vec2(.002),vec2(.998))).rgb;
+   float core=smoothstep(-.003,.018,edgeX)*smoothstep(-.003,.045,edgeY);
+   c=mix(ext,c,core);
+   coverage=max(core,extCoverage);
+   if(apron){coverage=max(core,extCoverage*(1.-smoothstep(.966,1.,extUV.y)));}
+  }
+  if(!apron&&coverage<=.001)discard;
   if(apron){
    float q=texture2D(uRock,p.xz*.83).r;
    vec3 ground=mix(vec3(.15,.14,.12),vec3(.40,.37,.31),q);
    if(uYardReady>.5)ground=mix(ground,yardSample(vec2(x*1.08,t*1.08),vec2(0.,1.)),.78);
-   float fade=smoothstep(1.05,2.12,t)*(1.-smoothstep(.47,.56,abs(uv.x-.5)));
+   float fade=smoothstep(1.05,2.12,t)*coverage;
    c=mix(ground,c,fade);
+   coverage=1.;
   }
-  gl_FragColor=vec4(pow(clamp(c*1.035,0.,1.),vec3(.96))*rim,1.);return;
+  gl_FragColor=vec4(pow(clamp(c*1.035,0.,1.),vec3(.96)),coverage);return;
  }
  // Daylit yard: textured materials and soft contact shadows without extra downloads.
  if(vMat>29.5){
@@ -266,7 +283,7 @@ void main(){
 function shader(type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
 let program=gl.createProgram();try{gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))}catch(e){$('errorText').textContent='Unable to initialise the 3D renderer: '+e.message;$('error').classList.remove('hidden');throw e}
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.009,.012,.012,1);
-const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uYardAtlas','uYardReady','uPortalPhoto','uPhotoMode','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
+const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uYardAtlas','uYardReady','uPortalPhoto','uPortalExtension','uPortalExtensionReady','uPhotoMode','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
 // A wholly offline, repeatable procedural texture; no external requests.
 const rockTex=gl.createTexture();
 gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);
@@ -291,6 +308,14 @@ if(window.MAGNET_YARD_ATLAS){const img=new Image();img.onload=()=>{gl.activeText
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uPortalPhoto,5);
  if(window.MAGNET_PORTAL_PHOTO){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,portalPhotoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);portalPhotoReady=true;};img.onerror=()=>console.warn('No. 4 historical photo unavailable; reconstructed yard retained');img.src=window.MAGNET_PORTAL_PHOTO;}
+// Optional illustrative perimeter; failure safely leaves the feathered original photo.
+const portalExtensionTexture=gl.createTexture();let portalExtensionReady=false;
+gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,portalExtensionTexture);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([70,70,64]));
+for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
+for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uPortalExtension,6);
+if(window.MAGNET_PORTAL_EXTENSION){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,portalExtensionTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);portalExtensionReady=true;};img.src=window.MAGNET_PORTAL_EXTENSION;}
 const rockImage=new Image();
 rockImage.onload=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,rockImage);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)};
 rockImage.src="assets/rock.png";
@@ -632,13 +657,15 @@ function drawPortalPhotograph(){
  if(Math.hypot(player.x-portalEntry[0],player.z-portalEntry[1])>30)return;
  if(!portalPhotoMesh){
   const m=new Mesh(),p=(x,y)=>[portalEntry[0]+portalRight[0]*x+portalOut[0]*2.55,y,portalEntry[1]+portalRight[1]*x+portalOut[1]*2.55];
-  // Wide world-space plate preserves framing while stationary or looking around inside the portal.
+  // Finite photo with a feathered perimeter over the reconstructed yard.
   m.quad(p(-11,-.075),p(11,-.075),p(11,6.5),p(-11,6.5),48);
   const q=(x,t)=>[portalEntry[0]+portalRight[0]*x+portalOut[0]*t,-.067,portalEntry[1]+portalRight[1]*x+portalOut[1]*t];
   m.quad(q(-3.35,1.02),q(3.35,1.02),q(3.35,2.55),q(-3.35,2.55),49);
   portalPhotoMesh=m.upload();
  }
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  portalPhotoMesh.draw();
+ gl.disable(gl.BLEND);
 }
 function shellMesh(g){
  const recessCaps=[...stopeCaps(g),...(g.ventRecesses||[])];
@@ -2102,7 +2129,7 @@ function render(now){
  tickSound(dt,speed);if(now-hudClock>100){updateDrillAudio(now/1000);updateVentWind(now/1000);}
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const vp=mul(perspective(1.24,Math.max(.1,scene.width/Math.max(1,scene.height)),.055,92),look(eye,dir));
- gl.useProgram(program);gl.uniform1i(loc.uYardAtlas,4);gl.uniform1i(loc.uPortalPhoto,5);gl.uniform1f(loc.uPhotoMode,yardPhotoMode&&portalPhotoReady&&!rideMode&&g===geometry[portalLevel]?1:0);gl.uniform1f(loc.uYardReady,yardReady?1:0);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
+ gl.useProgram(program);gl.uniform1i(loc.uYardAtlas,4);gl.uniform1i(loc.uPortalPhoto,5);gl.uniform1i(loc.uPortalExtension,6);gl.uniform1f(loc.uPortalExtensionReady,portalExtensionReady?1:0);gl.uniform1f(loc.uPhotoMode,yardPhotoMode&&portalPhotoReady&&!rideMode&&g===geometry[portalLevel]?1:0);gl.uniform1f(loc.uYardReady,yardReady?1:0);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
  const nearFixed=rideMode?[]:(g.fixedLights||[]).filter(l=>Math.hypot(l[0]-eye[0],l[2]-eye[2])<32).sort((a,b)=>Math.hypot(a[0]-eye[0],a[2]-eye[2])-Math.hypot(b[0]-eye[0],b[2]-eye[2]));
  for(let k=0;k<3;k++)gl.uniform4fv(loc['uFixed'+k],nearFixed[k]||[0,0,0,0]);
  gl.uniform4fv(loc.uPortal,[...portalEntry,...portalOut]);gl.uniform1f(loc.uPortalOn,!rideMode&&g===geometry[activePortalLevel]?1:0);gl.uniform1f(loc.uLamp,lamp?(rideMode ? .54 : 1):0);gl.uniform1f(loc.uStopeView,!rideMode&&stopeNear(g,player.x,player.z)?1:0);gl.uniform1f(loc.uRide,rideMode);gl.uniform1f(loc.uTime,now/1000);gl.uniform1f(loc.uShaftShift,shaftShift);gl.uniform1f(loc.uLandingOn,landingOn);
