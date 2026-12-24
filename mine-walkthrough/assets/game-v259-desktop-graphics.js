@@ -29,15 +29,20 @@ void main(){
  // Daylit surface illustration, with its own materials and no extra texture downloads.
  if(vMat>29.5){
   float q=texture2D(uRock,p.xz*.83).r,b=noise(p*.42),grain=noise(p*vec3(16.,.85,16.));vec3 c;
-  if(vMat<30.5)c=mix(vec3(.24,.21,.16),vec3(.48,.43,.33),q*.7+b*.3);
-  else if(vMat<31.5)c=mix(vec3(.19,.125,.075),vec3(.43,.33,.22),.72*grain+.28*b);
+  if(vMat<30.5){float damp=smoothstep(.48,.73,noise(p*vec3(.72,1.,1.3)));c=mix(vec3(.14,.13,.11),vec3(.34,.31,.25),q*.75+b*.25);c=mix(c,vec3(.095,.105,.10),damp*.48);}
+  else if(vMat<31.5){float g=noise(p*vec3(12.,.85,12.));c=mix(vec3(.12,.084,.052),vec3(.43,.34,.24),.55*g+.45*q);}
   else if(vMat<32.5)c=mix(vec3(.27,.24,.20),vec3(.52,.49,.42),q*.55+b*.45);
-  else if(vMat<33.5)c=mix(vec3(.12,.19,.105),vec3(.35,.41,.23),q*.7+b*.3);
-  else if(vMat<34.5)c=mix(vec3(.15,.11,.07),vec3(.4,.31,.21),grain);
+  else if(vMat<33.5)c=mix(vec3(.085,.12,.065),vec3(.29,.33,.18),q*.65+b*.35);
+  else if(vMat<34.5){float g=noise(p*vec3(2.,8.,13.));c=mix(vec3(.15,.12,.095),vec3(.46,.39,.31),g*.58+q*.42);}
   else if(vMat<35.5){gl_FragColor=vec4(mix(vec3(.68,.73,.73),vec3(.79,.81,.77),smoothstep(.2,.8,b)),1.);return;}
   else if(vMat<36.5)c=mix(vec3(.16,.13,.10),vec3(.40,.39,.35),q);
   else if(vMat<37.5)c=vec3(.045,.041,.032);
-  else c=mix(vec3(.22,.22,.18),vec3(.49,.47,.39),texture2D(uRock,p.zy*.75).r*.78+b*.22);
+  else if(vMat<39.5){vec3 blend=pow(abs(n)+.001,vec3(3.));blend/=blend.x+blend.y+blend.z;
+   float rough=texture2D(uRock,p.zy*.82).r*blend.x+texture2D(uRock,p.xz*.82).r*blend.y+texture2D(uRock,p.xy*.82).r*blend.z;
+   c=mix(vec3(.14,.15,.145),vec3(.48,.48,.44),rough*.86+b*.14);}
+  else if(vMat<40.5)c=mix(vec3(.42,.31,.20),vec3(.68,.56,.40),q*.72+.28*grain);
+  else if(vMat<41.5)c=mix(vec3(.65,.65,.59),vec3(.91,.90,.82),q);
+  else if(vMat<42.5)c=mix(vec3(.30,.32,.32),vec3(.66,.66,.61),q);else c=mix(vec3(.085,.095,.094),vec3(.21,.24,.23),q*.28);
   float sun=.70+.30*abs(dot(n,normalize(vec3(.38,.90,.34))));
   c=mix(c*sun,vec3(.65,.69,.65),smoothstep(27.,100.,d)*.62);
   gl_FragColor=vec4(pow(c,vec3(.92)),1.);return;
@@ -347,58 +352,91 @@ function portalClip(a,b){
 function addPortalYard(m){
  const p=(x,y,t)=>[portalEntry[0]+portalRight[0]*x+portalOut[0]*t,y,portalEntry[1]+portalRight[1]*x+portalOut[1]*t];
  const rot=Math.atan2(portalRight[1],portalRight[0]);
- const box=(x,y,t,w,h,d,mat)=>m.box(...p(x,y,t),w,h,d,mat,rot);
+ const box=(x,y,t,w,h,d,mat,angle=0)=>m.box(...p(x,y,t),w,h,d,mat,rot+angle);
  const quad=(a,b,c,d,mat)=>m.quad(p(...a),p(...b),p(...c),p(...d),mat);
  const tri=(a,b,c,mat)=>m.tri(p(...a),p(...b),p(...c),mat);
- const rand=(a,b)=>{let v=Math.sin(a*73.23+b*143.71)*43758.5453;return v-Math.floor(v)};
- // Earth apron and portal retaining rock; an observation-only view.
- quad([-28,-.075,.55],[28,-.075,.55],[28,-.21,24],[-28,-.21,24],30);
+ const rod=(a,b,r1,r2,mat,sides=10)=>metalLink(m,p(...a),p(...b),r1,r2,mat,sides);
+ const rand=(a,b)=>{let v=Math.sin(a*73.23+b*143.71+19.2)*43758.5453;return v-Math.floor(v)};
+ // Photo-informed No. 4 Adit timber yard, using Paul's confirmed archival view.
+ // Camera-facing direction and exterior placement are interpreted, not surveyed.
+ quad([-27,-.075,.45],[27,-.075,.45],[27,-.075,25],[-27,-.075,25],30);
+ // Keep the established portal aperture clear; retain weathered timber set.
  box(-3.31,1.43,.98,3.98,3.1,.75,38);box(3.31,1.43,.98,3.98,3.1,.75,38);
  box(0,3.42,.98,10,1.4,.82,38);
- for(const x of [-1.20,1.20])box(x,1.28,.69,.21,2.56,.28,31);
+ for(const x of [-1.20,1.20]){box(x,1.28,.69,.21,2.56,.28,31);
+  rod([x,1.94,.65],[x*.52,2.54,.65],.085,.085,31,4);}
  box(0,2.53,.69,2.62,.23,.27,31);
- // Tramway continues from the existing rail gauge, without becoming a navigable route.
- for(const x of [-.34,.34]){box(x,.095,11.0,.058,.09,22.0,36);box(x,.048,11.0,.12,.028,22.0,36)}
- for(let t=.44;t<22;t+=.76)box(0,.025,t,1.04,.074,.15,31);
- function shed(x,t,w,d,h,open){
-  const l=x-w/2,r=x+w/2,f=t-d/2,b=t+d/2;
-  // External vertical slabs, small gaps, dark doorway and timber frame.
-  box(x,.12,t,w,.24,d,38);
-  for(let u=l+.12;u<r;u+=.245){box(u,h/2+.22,b,.236,h,.09,31);if(!(open&&u>x-.85&&u<x+.85))box(u,h/2+.22,f,.236,h,.09,31)}
-  for(let v=f+.12;v<b;v+=.245){box(l,h/2+.22,v,.09,h,.236,31);box(r,h/2+.22,v,.09,h,.236,31)}
-  if(open){box(x,1.13,f+.12,1.64,2.00,.055,37);for(const u of [x-.84,x+.84])box(u,1.22,f-.08,.12,2.14,.15,31);box(x,2.25,f-.08,1.82,.13,.14,31)}
-  for(const u of [l,r]){box(u,h/2+.22,f,.14,h,.15,31);box(u,h/2+.22,b,.14,h,.15,31)}
-  let e=h+.22,peak=e+.95;
-  for(let v=f-.28;v<b+.28;v+=.16){let ww=Math.min(.16,b+.28-v);const y=.008*Math.sin(v*60);
-   quad([l-.24,e-.065+y,v],[x,peak+y,v],[x,peak+y,v+ww],[l-.24,e-.065+y,v+ww],32);
-   quad([x,peak+y,v],[r+.24,e-.065+y,v],[r+.24,e-.065+y,v+ww],[x,peak+y,v+ww],32)}
-  for(const v of [f,b])tri([l,e,v],[r,e,v],[x,peak,v],31);
-  // Window on the front of the workshop.
-  if(!open){box(x,1.68,f-.07,1.0,.78,.09,37);for(const u of [-.49,0,.49])box(x+u,1.68,f-.13,.07,.86,.07,31);for(const y of [1.28,1.68,2.08])box(x,y,f-.13,1.06,.065,.07,31)}
+ // Continuous 680 mm illustrative rail gauge; turn left into the yard.
+ const path=t=>-Math.min(6,Math.max(0,t-1.35)**2*.050);
+ function track(t,side){let x=path(t),der=(path(t+.025)-path(t-.025))/.05,den=Math.hypot(der,1);return [x+side/den,t-side*der/den]}
+ for(let t=.35;t<19;t+=.38){let u=Math.min(19,t+.38);
+  for(const s of [-.34,.34]){let a=track(t,s),b=track(u,s);rod([a[0],.095,a[1]],[b[0],.095,b[1]],.032,.032,36,4);}
  }
- shed(-3.6,9.2,3.8,4.4,2.65,true);shed(4.6,15.3,5.0,5.5,2.9,false);
- // A low ore tub parked to the side; wheels, chassis and open interior.
- const tx=1.8,tt=9.8;
- box(tx,.37,tt,.88,.16,1.25,36);
- for(const s of [-1,1]){box(tx+s*.43,.69,tt,.09,.48,1.21,36);box(tx,.69,tt+s*.60,.91,.48,.09,36);
-  for(const a of [-.39,.39])metalLink(m,p(tx+s*.45,.23,tt+a),p(tx+s*.55,.23,tt+a),.20,.20,36,10)}
- // Stacked timber and dark spoil heaps.
- for(let j=0;j<3;j++)for(let k=0;k<4-j;k++){let x=-1.8-k*.29-j*.14;metalLink(m,p(x,.13+j*.25,5.4),p(x,.13+j*.25,7.45+rand(j,k)*.35),.13,.12,34,8)}
- for(let i=0;i<42;i++){let x=(rand(i,3)-.5)*17,t=4+rand(i,6)*20;if(Math.abs(x)<1.0)continue;let h=.05+rand(i,2)*.15;tri([x-.28,.0,t-.2],[x+.33,.0,t-.1],[x,h,t+.12],38);tri([x+.33,0,t-.1],[x-.1,0,t+.28],[x,h,t+.12],38)}
- // Forested ridge: irregular terrain plus compact triangulated trees, not a site survey.
- const hill=(u,v)=>-.21+Math.max(0,v-24)*.25+clamp((v-24)/8,0,1)*(2.5*Math.sin(u*.11+v*.06)**2+1.0*Math.sin(u*.28+v*.11));
- for(let t=24;t<65;t+=4)for(let x=-32;x<32;x+=4){
-  const h=hill;
-  quad([x,h(x,t),t],[x+4,h(x+4,t),t],[x+4,h(x+4,t+4),t+4],[x,h(x,t+4),t+4],33)
+ for(let t=.45;t<19;t+=.72){let a=track(t,-.55),b=track(t,.55);rod([a[0],.025,a[1]],[b[0],.025,b[1]],.077,.077,31,4);}
+ // Actual photograph shows a steep, fragmented rock cutting to the right.
+ // Triangulated rock strata with alternating ridges, not a flat photo plane.
+ const cliff=(y,t)=>4.7+y*.40+.38*Math.sin(t*.66+y*.96)+.26*Math.cos(t*1.31-y*2.8);
+ for(let t=2.5;t<19;t+=1.1)for(let y=0;y<8.3;y+=.92){
+  const a=[cliff(y,t),y-.06,t],b=[cliff(y+.92,t),y+.86,t],c=[cliff(y+.92,t+1.1),y+.86,t+1.1],d=[cliff(y,t+1.1),y-.06,t+1.1];
+  const mid=[(a[0]+b[0]+c[0]+d[0])/4-.16-.44*rand(t,y),y+.40,t+.5];
+  tri(a,b,mid,38);tri(b,c,mid,38);tri(c,d,mid,38);tri(d,a,mid,38);
  }
- for(let i=0;i<112;i++){
-  let x=(rand(i,11)-.5)*50,t=25+rand(i,19)*35;
-  let base=hill(x,t)-.3,h=3.3+rand(i,13)*5.8;
-  metalLink(m,p(x,base,t),p(x,base+h*.85,t),.13,.055,34,5);
-  for(let k=0;k<3;k++){let y=base+h*(.56+k*.16),r=h*(.23-k*.025),cx=x+(rand(i,k)-.5)*1.4,ct=t+(rand(k,i)-.5)*1.1;
-   for(let n=0;n<7;n++){let a=n*TAU/7,b=(n+1)*TAU/7;const A=[cx+r*Math.cos(a),y,ct+r*Math.sin(a)],B=[cx+r*Math.cos(b),y,ct+r*Math.sin(b)];tri(A,B,[cx,y+h*.21,ct],33);tri(B,A,[cx,y-h*.18,ct],33)}}
+ // Rough stacked round mine timber. Log caps are separate end-grain material.
+ function log(a,b,r){
+  rod(a,b,r,r*.90,34,12);
+  const d=norm(sub(p(...b),p(...a))),u=norm(cross(d,Math.abs(d[1])>.85?[1,0,0]:[0,1,0])),v=cross(d,u);
+  for(const [at,s,rr] of [[p(...a),-1,r],[p(...b),1,r*.90]]){
+   const c=at.map((x,j)=>x+d[j]*s*.004);
+   for(let i=0;i<12;i++){const ring=k=>c.map((q,j)=>q+rr*(u[j]*Math.cos(k*TAU/12)+v[j]*Math.sin(k*TAU/12)));m.tri(c,ring(i),ring(i+1),40);}
+  }
  }
- // Overcast sky covers the aperture; the surrounding mine remains dark.
+ // Horizontal crib bench: 2 courses of timber, front row at t=6.65.
+ for(let j=0;j<2;j++)for(let k=0;k<3;k++){let t=6.65+k*.36+j*.10,y=.13+j*.245;log([1.43,y,t],[4.42,y+.008,t+.025],.145)}
+ // Stacked heavier rough-hewn wood to right of the seat.
+ for(let j=0;j<4;j++)for(let k=0;k<4-j;k++){let x=3.65+k*.32+j*.15,t=3.4+.16*rand(j,k),y=.14+j*.255;log([x,y,t],[x+.06,y+.04,t+2.7+rand(k,j)*.4],.145+.016*rand(j,k))}
+ // Squared mine timbers farther behind, staggered ends.
+ for(let j=0;j<5;j++)for(let k=0;k<4;k++)box(2.25+k*.31, .10+j*.22,9.65+.11*rand(j,k),.29,.20,2.0+.50*rand(k,j),31);
+ // Modest timber shelter on left, with corrugated roof and slab wall.
+ const l=-4.9,r=-2.15,f=6.2,b=10.0;
+ for(let t=f;t<=b;t+=1.75)for(let x of [l,r])box(x,1.12,t,.16,2.24,.18,31);
+ for(let t=f;t<b;t+=.18){box(l,1.0,t,.07,2.0,.17,31);quad([l-.18,2.64,t],[r+.21,2.21,t],[r+.21,2.21,t+.18],[l-.18,2.64,t+.18],32);}
+ for(let x=l;x<r;x+=.22)box(x,1.02,b,.205,2.04,.08,31);
+ box((l+r)/2,2.27,f,r-l,.16,.18,31);box((l+r)/2,2.28,b,r-l,.16,.18,31);
+ // Tall pole/wooden crossbar and period white porcelain insulators.
+ for(const [x,t,h] of [[-2.0,5.4,3.35],[-3.3,12,3.8]]){
+  rod([x,-.06,t],[x,h,t],.10,.075,34);
+  box(x,h-.13,t,1.48,.14,.13,31);
+  for(const dx of [-.53,.53]){rod([x+dx,h-.06,t],[x+dx,h+.10,t],.075,.055,41,10);rod([x+dx,h+.02,t],[x+dx,h+.08,t],.095,.095,41,10);}
+ }
+ for(const dx of [-.53,.53])for(let k=0;k<9;k++){
+  const a=k/9,b=(k+1)/9,wire=t=>[-2+dx-1.3*t,3.45+.45*t-.52*t*(1-t),5.4+6.6*t];rod(wire(a),wire(b),.012,.012,37,5);
+ }
+ // Crib tins on the stack and ground beside the seated figures.
+ for(const [x,y,t] of [[2.57,.45,6.43],[3.36,.0,5.90]]){
+  rod([x,y+.02,t],[x,y+.20,t],.085,.087,42,12);
+  rod([x-.08,y+.18,t],[x,y+.31,t],.012,.012,36,6);rod([x,y+.31,t],[x+.08,y+.18,t],.012,.012,36,6);
+ }
+ // Uneven spoil and a little drainage beside the rails.
+ for(let i=0;i<125;i++){let t=2+rand(i,8)*19,x=(rand(i,4)-.5)*17;if(Math.abs(x-path(t))<.79)continue;let h=.035+rand(i,2)*.20,r=.09+rand(i,6)*.24;
+  tri([x-r,-.02,t-r],[x+r,-.01,t-r*.6],[x,h,t+r*.15],38);tri([x+r,-.01,t-r*.6],[x-r*.2,-.02,t+r],[x,h,t+r*.15],38);}
+ // Vegetated slope and irregular trees behind the cutting.
+ const hill=(x,t)=>-.075+Math.max(0,t-12)*.44+Math.max(0,x-4)*.26+Math.max(0,-x-7)*.18+Math.max(0,t-12)*.052*Math.sin(x*.5+t*.67);
+ for(let t=12;t<65;t+=3.5)for(let x=-30;x<30;x+=3.5)quad([x,hill(x,t),t],[x+3.5,hill(x+3.5,t),t],[x+3.5,hill(x+3.5,t+3.5),t+3.5],[x,hill(x,t+3.5),t+3.5],33);
+ function crown(cx,cy,ct,r,h,key){
+  const ring=(j,k)=>{const a=k*TAU/9,phi=j*Math.PI/4,rr=r*(.82+.30*rand(key+j,k));return [cx+Math.cos(a)*Math.sin(phi)*rr,cy+Math.cos(phi)*h*(.90+.22*rand(k,key+j)),ct+Math.sin(a)*Math.sin(phi)*rr]};
+  for(let j=0;j<4;j++)for(let k=0;k<9;k++)quad(ring(j,k),ring(j,k+1),ring(j+1,k+1),ring(j+1,k),33);
+ }
+ function tree(x,t,h){
+  const y=hill(x,t),tx=x+(rand(x,t)-.5)*.6;rod([x,y-.1,t],[tx,y+h*.96,t+.1],.14,.045,34,7);
+  for(let k=0;k<4;k++){let angle=k*TAU/4+rand(t,x),r=h*(.14+.06*rand(k,t)),cx=tx+Math.cos(angle)*h*.14,ct=t+Math.sin(angle)*h*.14,cy=y+h*(.68+.08*rand(x,k));
+   rod([tx,y+h*.48,t+.1],[cx,cy,ct],.075,.03,34,5);crown(cx,cy,ct,r,h*.22,k+t);}
+ }
+ for(let i=0;i<82;i++){let x=(rand(i,11)-.5)*49,t=14+rand(i,19)*44;tree(x,t,2.6+rand(i,13)*5.2)}
+ for(let i=0;i<38;i++){let t=12.6+rand(i,12)*13,x=(rand(i,14)-.5)*18;if(x>3.8&&x<7)continue;crown(x,hill(x,t)+.38,t,.48+rand(i,19)*.53,.45+rand(i,11)*.4,i+30);}
+ // Single narrow trunk and sparse bush close to the photographed rock cutting.
+ tree(.85,14.2,8.3);
+ for(let i=0;i<24;i++){let t=8+rand(i,5)*12,x=5+rand(i,7)*2.4,y=1+rand(i,1)*7;
+  for(let j=0;j<5;j++){let a=j*TAU/5;tri([x-.1,y,t],[x+.15,y+.34,t+.16],[x-.55,y+.15+rand(i,j)*.23,t+.42*Math.sin(a)],33)}}
  quad([-58,-14,72],[58,-14,72],[58,45,72],[-58,45,72],35);
 }
 
@@ -1048,7 +1086,7 @@ function minerPose(man){
  // Fixed pocket targets attached to the hips, with elbows beside the torso rather than tucked behind it.
  // The two-bone solution keeps the original humerus and forearm lengths.
  function armTargets(shoulder,sign,l1,l2){
-  const hip=pose[0],wrist=point(hip,[sign*.119,sign===1?.058:.044,sign===1?.082:.061]),d=sub3(wrist,shoulder),dist=Math.min(Math.hypot(...d),l1+l2-.002),axis=unit3(d);
+  const hip=pose[0],wrist=point(hip,man.seated?[sign*.14,.075,.36]:[sign*.119,sign===1?.058:.044,sign===1?.082:.061]),d=sub3(wrist,shoulder),dist=Math.min(Math.hypot(...d),l1+l2-.002),axis=unit3(d);
   const pole=[sign*.70,-.24,-.40],bend=unit3(sub3(pole,scale3(axis,dot3(pole,axis))));
   const along=(l1*l1-l2*l2+dist*dist)/(2*dist),out=Math.sqrt(Math.max(0,l1*l1-along*along));
   return {elbow:add3(shoulder,add3(scale3(axis,along),scale3(bend,out))),wrist:add3(shoulder,scale3(axis,dist))};
@@ -1057,7 +1095,7 @@ function minerPose(man){
  for(let i=0;i<rigAsset.bones.length;i++){
   const b=rigAsset.bones[i],name=b.name;let q=b.q.slice(),trans=b.t.slice();
   const rot=(axis,angle)=>{q=minerQmul(minerAxis(b.axes[axis],angle),q)};
-  if(name==='Hips'){trans[0]+=.009+.004*sway;trans[1]-=.004;rot(2,-.012);}
+  if(name==='Hips'){trans[0]+=.009+.004*sway;trans[1]-=man.seated?.39:.004;rot(2,-.012);}
   if(name==='LeftUpLeg'){rot(2,.045);rot(0,.008);}
   if(name==='RightUpLeg'){rot(2,-.037);rot(0,-.015);}
   if(name==='LeftLeg')rot(2,-.028);
@@ -1068,7 +1106,13 @@ function minerPose(man){
   if(name==='Head'){rot(1,turn*.69);rot(0,.028*Math.sin(t*.89));rot(2,.015*sway)}
   const local=minerTR(q,trans);let m=b.parent<0?local:mul(pose[b.parent],local);
   let sign=name.startsWith('Left')?1:-1;
-  if(name==='LeftArm'||name==='RightArm'){
+  if(man.seated&&(name==='LeftUpLeg'||name==='RightUpLeg')){
+   m=alignBone(m,pos(m),[sign*.13,-.12,1]);
+  }else if(man.seated&&(name==='LeftLeg'||name==='RightLeg')){
+   m=alignBone(m,pos(m),[0,-1,-.10]);
+  }else if(man.seated&&(name==='LeftFoot'||name==='RightFoot')){
+   m=alignBone(m,pos(m),[0,-.60,.80]);
+  }else if(name==='LeftArm'||name==='RightArm'){
    const shoulder=pos(m),target=armTargets(shoulder,sign,Math.hypot(...rigAsset.bones[i+1].t),Math.hypot(...rigAsset.bones[i+2].t));targets[sign]=target;
    m=alignBone(m,shoulder,sub3(target.elbow,shoulder));
   }else if(name==='LeftForeArm'||name==='RightForeArm'){
@@ -1103,7 +1147,7 @@ function rigMinerSetup(asset=rigAsset,variant=false){
  }`;
  const rf=`
  precision mediump float;
- varying vec3 vWorld,vNormal,vRest,vRestNorm,vBase;uniform vec3 uEye,uForward,uStation;uniform float uLamp,uTextureReady;uniform mediump float uVariant;uniform sampler2D uPortrait;
+ varying vec3 vWorld,vNormal,vRest,vRestNorm,vBase;uniform vec3 uEye,uForward,uStation;uniform float uLamp,uTextureReady,uDaylight;uniform mediump float uVariant;uniform sampler2D uPortrait;
  float grainHash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
  float grain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(grainHash(i),grainHash(i+vec3(1,0,0)),f.x),mix(grainHash(i+vec3(0,1,0)),grainHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(grainHash(i+vec3(0,0,1)),grainHash(i+vec3(1,0,1)),f.x),mix(grainHash(i+vec3(0,1,1)),grainHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  void main(){
@@ -1119,12 +1163,14 @@ function rigMinerSetup(asset=rigAsset,variant=false){
  float fac=max(0.,dot(n,-ray));float cone=smoothstep(.62,.965,dot(ray,uForward));float beam=uLamp*cone*(.28+.72*fac)*1.75/(1.+d*.14+d*d*.05);
  float station=.32/(1.+dot(vWorld-uStation,vWorld-uStation)*.25);
  vec3 col=base*(.20+beam*vec3(1.05,.97,.85)+station*vec3(1.18,.87,.61));
- col=mix(col,vec3(.009,.013,.014),1.-exp(-d*.037));gl_FragColor=vec4(clamp(col,0.,1.),1.);
+ col=mix(col,vec3(.009,.013,.014),1.-exp(-d*.037));
+ if(uDaylight>.5){col=base*(.71+.27*max(0.,dot(n,normalize(vec3(.3,.9,.3)))));if(uDaylight>1.5&&vRest.y<1.52)col*=vec3(.79,.87,1.02);}
+ gl_FragColor=vec4(clamp(col,0.,1.),1.);
  }`;
  let p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,rv));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,rf));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
  let r={program:p,a:{},u:{},buffers:{},bind:minerTyped(asset.bind,Float32Array),textureReady:false};
  for(const k of ['aPosition','aShape','aNorm','aBase','aJoint','aWeight'])r.a[k]=gl.getAttribLocation(p,k);
- for(const k of ['uBones','uVP','uFacing','uOrigin','uScale','uVariant','uEye','uForward','uStation','uLamp','uTextureReady','uPortrait'])r.u[k]=gl.getUniformLocation(p,k==='uBones'?'uBones[0]':k);
+ for(const k of ['uBones','uVP','uFacing','uOrigin','uScale','uVariant','uEye','uForward','uStation','uLamp','uTextureReady','uDaylight','uPortrait'])r.u[k]=gl.getUniformLocation(p,k==='uBones'?'uBones[0]':k);
  for(const [k,data] of Object.entries({aPosition:minerTyped(asset.pos,Float32Array),aShape:minerTyped(asset.shape,Float32Array),aNorm:minerTyped(asset.normal,Int16Array),aBase:minerBytes(asset.colour),aJoint:minerBytes(asset.joints),aWeight:minerBytes(asset.weights)})){
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);r.buffers[k]=b;
  }
@@ -1144,7 +1190,7 @@ function drawRigMiner(man,vp,eye,dir,station){
  const r=man.variant===2?rigMiner2:rigMiner;if(!r)return;const u=r.u,a=r.a;const pose=man.variant===2?miner2Pose(man):minerPose(man);gl.useProgram(r.program);gl.uniform1f(u.uVariant,r.variant?1:0);
  gl.uniformMatrix4fv(u.uVP,false,vp);gl.uniformMatrix4fv(u.uBones,false,pose.matrices);gl.uniform2fv(u.uFacing,man.f);
  gl.uniform3fv(u.uOrigin,[man.x,floorY(man.x,man.z)-r.asset.minimum+.012,man.z]);gl.uniform1f(u.uScale,(man.height||1.72)/r.asset.height);
- gl.uniform3fv(u.uEye,eye);gl.uniform3fv(u.uForward,dir);gl.uniform3fv(u.uStation,station);gl.uniform1f(u.uLamp,lamp?1:0);gl.uniform1f(u.uTextureReady,r.textureReady?1:0);
+ gl.uniform3fv(u.uEye,eye);gl.uniform3fv(u.uForward,dir);gl.uniform3fv(u.uStation,station);gl.uniform1f(u.uLamp,lamp?1:0);gl.uniform1f(u.uTextureReady,r.textureReady?1:0);gl.uniform1f(u.uDaylight,man.seated?(man.yardColour||1):0);
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.uniform1i(u.uPortrait,3);
  for(const [k,c,type,normalized] of [['aPosition',3,gl.FLOAT,false],['aShape',3,gl.FLOAT,false],['aNorm',3,gl.SHORT,true],['aBase',3,gl.UNSIGNED_BYTE,true],['aJoint',4,gl.UNSIGNED_BYTE,false],['aWeight',4,gl.UNSIGNED_BYTE,true]]){
   gl.bindBuffer(gl.ARRAY_BUFFER,r.buffers[k]);gl.enableVertexAttribArray(a[k]);gl.vertexAttribPointer(a[k],c,type,normalized,0,0)
@@ -1153,6 +1199,13 @@ function drawRigMiner(man,vp,eye,dir,station){
  for(const k of Object.keys(a))gl.disableVertexAttribArray(a[k]);gl.activeTexture(gl.TEXTURE0);gl.useProgram(program);
 }
 
+function drawYardMiners(vp,eye,dir,station,t){
+ if(!showMiners||!rigMiner||g!==geometry[portalLevel]||Math.hypot(eye[0]-portalEntry[0],eye[2]-portalEntry[1])>17)return;
+ for(const [x,z,phase,turn] of [[1.92,6.72,0,.16],[3.12,6.74,2.3,-.18]]){
+  const f=norm([-portalOut[0]+portalRight[0]*turn,-portalOut[1]+portalRight[1]*turn]);
+  drawRigMiner({x:portalEntry[0]+portalRight[0]*x+portalOut[0]*z,z:portalEntry[1]+portalRight[1]*x+portalOut[1]*z,f,phase:t*.55+phase,headYaw:turn,variant:1,height:1.74,seated:true,yardColour:phase?2:1},vp,eye,dir,station);
+ }
+}
 function initMiners(level,g){
  let path=getPatrol(level,g);if(!path||path.length<5)return [];
  let lo=1.75,hi=Math.min(path.length-1.25,55);if(hi-lo<2)return [];
@@ -1954,7 +2007,7 @@ function render(now){
  if(activeMesh)activeMesh.draw();if(!rideMode){drawPoints(paused?0:dt);drawVentEffects(now/1000,paused?0:dt,eye,dir);}
  if(rideMode){cageStatic.draw();if(gateMesh)gateMesh.draw()}
  else{
-  if(drillMesh)drillMesh.draw();if(actorInfo?.rig)for(const person of actorInfo.rig)drawRigMiner(person,vp,eye,dir,station);if(dropMesh)dropMesh.free();dropMesh=makeDrips(now/1000).upload();dropMesh.draw();
+  if(drillMesh)drillMesh.draw();if(actorInfo?.rig)for(const person of actorInfo.rig)drawRigMiner(person,vp,eye,dir,station);drawYardMiners(vp,eye,dir,station,now/1000);if(dropMesh)dropMesh.free();dropMesh=makeDrips(now/1000).upload();dropMesh.draw();
   if(minerMesh||drillerMesh||dustMesh){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);if(minerMesh)minerMesh.draw();if(drillerMesh)drillerMesh.draw();if(dustMesh){gl.depthMask(false);dustMesh.draw();gl.depthMask(true)}gl.disable(gl.BLEND)}
  }
  if(now-hudClock>100){updateHUD();drawMap();hudClock=now}frame++;requestAnimationFrame(render)
@@ -2079,6 +2132,7 @@ $('closeHistory').onclick=closeHistory;
 archiveTabs.forEach(t=>$('hist-'+t).onclick=()=>renderHistory(t));
 
 spawn(levels.findIndex(l=>l.level===4),true);requestAnimationFrame(render);
+
 
 
 
