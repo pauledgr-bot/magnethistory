@@ -19,33 +19,97 @@ precision highp float;
 varying vec3 vPos;varying vec3 vNorm;varying float vMat;
 uniform vec3 uEye,uForward,uStation,uLanding,uMiner0,uMiner1,uWorkLight;uniform float uStopeView,uLamp,uRide,uTime,uShaftShift,uLandingOn,uMinerOn0,uMinerOn1,uWorkOn;
 uniform vec4 uFixed0,uFixed1,uFixed2;
-uniform sampler2D uRock,uMiners,uDriller;uniform vec4 uPortal;uniform float uPortalOn;
+uniform sampler2D uRock,uMiners,uDriller,uYardAtlas;uniform float uYardReady;uniform vec4 uPortal;uniform float uPortalOn;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-// Sparse representative fixed incandescent fixtures, independent of the visitor's lamp.
+// Three-dimensional surface materials use a compact shared diffuse atlas.
+vec3 yardSample(vec2 uv,vec2 tile){vec2 z=1.-abs(mod(uv,2.)-1.);return texture2D(uYardAtlas,tile*.5+vec2(.006)+z*.488).rgb;}
+ // Sparse representative fixed incandescent fixtures, independent of the visitor's lamp.
 float fixedLight(vec4 l,vec3 p,vec3 n){vec3 delta=l.xyz-p;float d=length(delta);return l.w*(.40+.60*max(0.,dot(n,delta/max(.05,d))))/(1.+d*.45+d*d*.55);}
 void main(){
  vec3 p=vPos,n=normalize(vNorm);vec3 delta=p-uEye;float d=max(.15,length(delta));vec3 dir=delta/d;
- // Daylit surface illustration, with its own materials and no extra texture downloads.
+ // Daylit yard: textured materials and soft contact shadows without extra downloads.
  if(vMat>29.5){
-  float q=texture2D(uRock,p.xz*.83).r,b=noise(p*.42),grain=noise(p*vec3(16.,.85,16.));vec3 c;
-  if(vMat<30.5){float damp=smoothstep(.48,.73,noise(p*vec3(.72,1.,1.3)));c=mix(vec3(.14,.13,.11),vec3(.34,.31,.25),q*.75+b*.25);c=mix(c,vec3(.095,.105,.10),damp*.48);}
-  else if(vMat<31.5){float g=noise(p*vec3(12.,.85,12.));c=mix(vec3(.12,.084,.052),vec3(.43,.34,.24),.55*g+.45*q);}
-  else if(vMat<32.5)c=mix(vec3(.27,.24,.20),vec3(.52,.49,.42),q*.55+b*.45);
-  else if(vMat<33.5)c=mix(vec3(.085,.12,.065),vec3(.29,.33,.18),q*.65+b*.35);
-  else if(vMat<34.5){float g=noise(p*vec3(2.,8.,13.));c=mix(vec3(.15,.12,.095),vec3(.46,.39,.31),g*.58+q*.42);}
-  else if(vMat<35.5){gl_FragColor=vec4(mix(vec3(.68,.73,.73),vec3(.79,.81,.77),smoothstep(.2,.8,b)),1.);return;}
-  else if(vMat<36.5)c=mix(vec3(.16,.13,.10),vec3(.40,.39,.35),q);
-  else if(vMat<37.5)c=vec3(.045,.041,.032);
-  else if(vMat<39.5){vec3 blend=pow(abs(n)+.001,vec3(3.));blend/=blend.x+blend.y+blend.z;
-   float rough=texture2D(uRock,p.zy*.82).r*blend.x+texture2D(uRock,p.xz*.82).r*blend.y+texture2D(uRock,p.xy*.82).r*blend.z;
-   c=mix(vec3(.14,.15,.145),vec3(.48,.48,.44),rough*.86+b*.14);}
-  else if(vMat<40.5)c=mix(vec3(.42,.31,.20),vec3(.68,.56,.40),q*.72+.28*grain);
-  else if(vMat<41.5)c=mix(vec3(.65,.65,.59),vec3(.91,.90,.82),q);
-  else if(vMat<42.5)c=mix(vec3(.30,.32,.32),vec3(.66,.66,.61),q);else c=mix(vec3(.085,.095,.094),vec3(.21,.24,.23),q*.28);
-  float sun=.70+.30*abs(dot(n,normalize(vec3(.38,.90,.34))));
-  c=mix(c*sun,vec3(.65,.69,.65),smoothstep(27.,100.,d)*.62);
-  gl_FragColor=vec4(pow(c,vec3(.92)),1.);return;
+  float q=texture2D(uRock,p.xz*.83).r,b=noise(p*.42);
+  vec2 rel=p.xz-uPortal.xy, axis=uPortal.zw;
+  float x=dot(rel,vec2(-axis.y,axis.x)),t=dot(rel,axis);
+  vec3 c;float spec=0.,gloss=14.,occ=1.;
+  float side=abs(dot(n,vec3(-axis.y,0.,axis.x)));
+  if(vMat<30.5)c=mix(vec3(.17,.15,.13),vec3(.39,.35,.28),q*.7+b*.3);
+  else if(vMat<31.5|| (vMat>43.5&&vMat<44.5)){
+   // Grain aligned with upright or cross members; splitting, knots and faded weathering.
+   vec3 wq=vMat<31.5?vec3(x*15.,p.y*.74,t*15.):vec3(x*.78,p.y*15.,t*8.);
+   float grain=noise(wq+vec3(noise(p*.9)*1.7,0.,b*.6));
+   float fine=noise(wq*3.1),split=pow(clamp(1.-abs(grain-.49)*7.,0.,1.),3.);
+   float fade=noise(p*2.8);float streak=noise(vec3(x*8.,p.y*.45,t*8.));
+   c=mix(vec3(.105,.078,.051),vec3(.48,.38,.27),clamp(grain*.55+fine*.18+q*.27,0.,1.));
+   c*=1.-.35*split;c=mix(c,vec3(.30,.29,.255)*(.65+.55*q),smoothstep(.48,.77,fade)*.67);
+   c*=.88+.18*streak;spec=.035;gloss=13.;
+  }else if(vMat<32.5){
+   // Aged galvanized corrugations: dull zinc, rust spots, worn streaks.
+   float oxide=smoothstep(.43,.75,noise(p*2.1+vec3(4.3,1.8,0.7)));
+   float mottled=noise(p*25.);float streak=noise(vec3(x*2.0,p.y*.8,t*17.));
+   c=mix(vec3(.25,.29,.29),vec3(.56,.59,.57),q*.43+mottled*.28+streak*.29);
+   c=mix(c,vec3(.32,.18,.095)*(.72+.60*mottled),oxide*.82);
+   spec=.23;gloss=28.;
+  }else if(vMat<33.5){
+   float leaf=noise(p*vec3(14.,18.,14.)),mottle=noise(p*4.2);
+   c=mix(vec3(.048,.079,.033),vec3(.34,.38,.18),leaf*.52+mottle*.30+q*.18);
+   c*=.78+.25*noise(p*31.);spec=.025;
+  }else if(vMat<34.5){
+   float grain=noise(vec3(x*8.,p.y*19.,t*3.)),bark=noise(p*19.);
+   c=mix(vec3(.11,.092,.072),vec3(.48,.40,.31),grain*.42+bark*.26+q*.32);
+   c*=.78+.28*noise(p*5.);spec=.04;
+  }else if(vMat<35.5){
+   gl_FragColor=vec4(mix(vec3(.66,.71,.72),vec3(.80,.81,.77),smoothstep(.2,.8,b)),1.);return;
+  }else if(vMat<36.5){c=mix(vec3(.105,.085,.068),vec3(.29,.28,.24),q);spec=.19;gloss=38.;}
+  else if(vMat<37.5)c=vec3(.038,.034,.028);
+  else if(vMat<39.5){
+   vec3 blend=pow(abs(n)+.001,vec3(3.));blend/=blend.x+blend.y+blend.z;
+   vec3 a=texture2D(uRock,p.zy*.77).rgb,bb=texture2D(uRock,p.xz*.77+vec2(.37,.19)).rgb,cc=texture2D(uRock,p.xy*.77+vec2(.13,.59)).rgb;
+   float rough=a.r*blend.x+bb.r*blend.y+cc.r*blend.z;
+   vec3 grad=vec3(0.,a.b-.5,a.g-.5)*blend.x+vec3(bb.g-.5,0.,bb.b-.5)*blend.y+vec3(cc.g-.5,cc.b-.5,0.)*blend.z;
+   n=normalize(n-(grad-dot(grad,n)*n)*1.16);
+   float oxide=smoothstep(.47,.8,noise(p*.7+vec3(4.,5.,3.)));
+   float fine=noise(p*19.);
+   c=mix(vec3(.105,.12,.114),vec3(.51,.50,.45),rough*.78+b*.16+fine*.06);
+   c=mix(c,vec3(.34,.29,.20)*(.7+.45*rough),oxide*.26);
+   float fissure=pow(clamp(1.-abs(noise(vec3(p.x*1.2,p.y*3.6,p.z*.92))-.51)*18.,0.,1.),4.);c*=1.-.15*fissure;
+   spec=.07;
+  }else if(vMat<40.5){c=mix(vec3(.30,.225,.14),vec3(.68,.55,.39),q*.74+b*.26);spec=.02;}
+  else if(vMat<41.5){c=mix(vec3(.65,.65,.59),vec3(.91,.90,.82),q);spec=.16;gloss=28.;}
+  else if(vMat<42.5){c=mix(vec3(.30,.32,.32),vec3(.66,.66,.61),q);spec=.30;gloss=35.;}
+  else if(vMat>44.5&&vMat<45.5){
+   // Muddy gravel, fine stones and subdued dampness under the shelter and log stacks.
+   float gravel=noise(p*vec3(31.,3.,31.)),patch=noise(p*vec3(4.,1.,4.));
+   float damp=smoothstep(.48,.73,noise(p*vec3(.82,1.,1.3)));
+   c=mix(vec3(.115,.106,.088),vec3(.43,.40,.34),q*.32+gravel*.46+patch*.22);
+   c=mix(c,vec3(.10,.112,.11),damp*.36);spec=.06+.13*damp;gloss=mix(15.,40.,damp);
+   float shed=(1.-smoothstep(1.10,1.65,abs(x+3.20)))*(1.-smoothstep(1.65,2.36,abs(t-6.7)));
+   float logs=(1.-smoothstep(1.1,2.0,abs(x-3.0)))*(1.-smoothstep(.50,1.25,abs(t-6.95)));
+   float logs2=(1.-smoothstep(.70,1.25,abs(x-4.15)))*(1.-smoothstep(1.08,1.8,abs(t-4.8)));
+   occ=1.-.45*shed-.36*logs-.32*logs2;
+  }else if(vMat<46.5){c=mix(vec3(.25,.26,.25),vec3(.48,.48,.43),q);spec=.28;gloss=58.;}
+  else c=mix(vec3(.23,.165,.103),vec3(.43,.32,.20),q);
+  if(uYardReady>.5){
+   float lateral=abs(dot(n,vec3(-axis.y,0.,axis.x)));
+   float u=mix(x,t,step(.55,lateral));
+   if(vMat>30.5&&vMat<31.5){vec3 tex=yardSample(vec2(u*1.45,p.y*.68),vec2(0.,0.));c=mix(c,tex,.77);}
+   else if(vMat>31.5&&vMat<32.5){vec3 tex=yardSample(vec2(x*1.2+p.y*.23,t*1.2+p.y*.69),vec2(1.,0.));c=mix(c,tex,.77);}
+   else if(vMat>32.5&&vMat<33.5){
+    vec3 weights=pow(abs(n)+.005,vec3(2.5));weights/=weights.x+weights.y+weights.z;vec3 tex=yardSample(p.zy*.70,vec2(1.,1.))*weights.x+yardSample(p.xz*.70,vec2(1.,1.))*weights.y+yardSample(p.xy*.70,vec2(1.,1.))*weights.z;c=mix(c,tex,.73);
+   }else if(vMat>33.5&&vMat<34.5){vec3 tex=yardSample(vec2(p.y*1.6+u*.13,u*.74+t*.18),vec2(0.,0.));c=mix(c,tex*.88,.67);}
+   else if(vMat>43.5&&vMat<44.5){vec3 tex=yardSample(vec2(p.y*1.65+t*.92,x*.62+t*.28),vec2(0.,0.));c=mix(c,tex,.75);}
+   else if(vMat>44.5&&vMat<45.5){vec3 tex=yardSample(vec2(x*1.08,t*1.08),vec2(0.,1.));c=mix(c,tex,.78);}
+  }
+  // Broad overcast sky retains surface detail; ground-contact shading anchors geometry.
+  if(vMat>30.5&&vMat<35.5&&t>4.7&&t<8.7&&x>-4.7&&x<-1.89&&p.y<2.27)occ*=.70+.16*smoothstep(.0,.9,p.y);
+  float lit=.79+.28*max(0.,dot(n,normalize(vec3(.38,.88,.27))))+.11*abs(n.y);
+  if(vMat>37.5&&vMat<39.5)occ*=.85+.15*smoothstep(0.,1.1,p.y);
+  vec3 sunDir=normalize(vec3(.38,.88,.27));float shine=pow(max(0.,dot(n,normalize(sunDir-dir))),gloss)*spec;
+  c=c*lit*max(.28,occ)+shine*vec3(.94,.96,1.);
+  c=mix(c,vec3(.65,.69,.65),smoothstep(27.,100.,d)*.62);
+  gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(.91)),1.);return;
  }
  // Photographic cutouts: alpha-tested world-space figures, lit by the visitor's lamp.
  if(vMat>=27.0){
@@ -175,7 +239,7 @@ void main(){
 function shader(type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
 let program=gl.createProgram();try{gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))}catch(e){$('errorText').textContent='Unable to initialise the 3D renderer: '+e.message;$('error').classList.remove('hidden');throw e}
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.009,.012,.012,1);
-const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
+const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uYardAtlas','uYardReady','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
 // A wholly offline, repeatable procedural texture; no external requests.
 const rockTex=gl.createTexture();
 gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);
@@ -184,6 +248,13 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
 gl.uniform1i(loc.uRock,0);
+const yardTexture=gl.createTexture();let yardReady=false;
+gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,yardTexture);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([110,105,95]));
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uYardAtlas,4);
+if(window.MAGNET_YARD_ATLAS){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,yardTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);yardReady=true};img.onerror=()=>console.warn('No. 4 yard material atlas unavailable; procedural materials retained');img.src=window.MAGNET_YARD_ATLAS;}
 const rockImage=new Image();
 rockImage.onload=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,rockImage);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)};
 rockImage.src="assets/rock.png";
@@ -359,23 +430,37 @@ function addPortalYard(m){
  const rand=(a,b)=>{let v=Math.sin(a*73.23+b*143.71+19.2)*43758.5453;return v-Math.floor(v)};
  // Photo-informed No. 4 Adit timber yard, using Paul's confirmed archival view.
  // Camera-facing direction and exterior placement are interpreted, not surveyed.
- quad([-27,-.075,.45],[27,-.075,.45],[27,-.075,25],[-27,-.075,25],30);
+ quad([-27,-.075,.45],[27,-.075,.45],[27,-.075,25],[-27,-.075,25],45);
  // Keep the established portal aperture clear; retain weathered timber set.
  box(-3.31,1.43,.98,3.98,3.1,.75,38);box(3.31,1.43,.98,3.98,3.1,.75,38);
  box(0,3.42,.98,10,1.4,.82,38);
  for(const x of [-1.20,1.20]){box(x,1.28,.69,.21,2.56,.28,31);
   rod([x,1.94,.65],[x*.52,2.54,.65],.085,.085,31,4);}
- box(0,2.53,.69,2.62,.23,.27,31);
+ box(0,2.53,.69,2.62,.23,.27,44);
  // Continuous 680 mm illustrative rail gauge; turn left into the yard.
- const path=t=>-Math.min(6,Math.max(0,t-1.35)**2*.050);
+ const path=t=>-Math.min(6,Math.max(0,t-2.2)**2*.030);
  function track(t,side){let x=path(t),der=(path(t+.025)-path(t-.025))/.05,den=Math.hypot(der,1);return [x+side/den,t-side*der/den]}
+ // Continuous profiled rail head, web and foot. Each cross-section follows the curve.
  for(let t=.35;t<19;t+=.38){let u=Math.min(19,t+.38);
-  for(const s of [-.34,.34]){let a=track(t,s),b=track(u,s);rod([a[0],.095,a[1]],[b[0],.095,b[1]],.032,.032,36,4);}
+  for(const side of [-.34,.34]){
+   for(const [lo,hi,y0,y1] of [[-.055,.055,.035,.052],[-.015,.015,.052,.104],[-.030,.030,.104,.132]]){
+    const at=(v,x,y)=>{let q=track(v,side+x);return [q[0],y,q[1]]};
+    quad(at(t,lo,y1),at(t,hi,y1),at(u,hi,y1),at(u,lo,y1),46);
+    quad(at(t,lo,y0),at(t,lo,y1),at(u,lo,y1),at(u,lo,y0),36);
+    quad(at(t,hi,y0),at(u,hi,y0),at(u,hi,y1),at(t,hi,y1),36);
+   }
+  }
  }
- for(let t=.45;t<19;t+=.72){let a=track(t,-.55),b=track(t,.55);rod([a[0],.025,a[1]],[b[0],.025,b[1]],.077,.077,31,4);}
+ for(let t=.45;t<19;t+=.72){
+  let a=track(t,-.54),b=track(t,.54);
+  let c=track(t-.085,-.54),d=track(t-.085,.54),e=track(t+.085,-.54),f=track(t+.085,.54);
+  quad([c[0],.045,c[1]],[d[0],.045,d[1]],[f[0],.045,f[1]],[e[0],.045,e[1]],44);
+  for(const [p1,p2] of [[c,d],[d,f],[f,e],[e,c]])quad([p1[0],-.035,p1[1]],[p2[0],-.035,p2[1]],[p2[0],.045,p2[1]],[p1[0],.045,p1[1]],44);
+  for(const side of [-.34,.34]){const a=track(t,side);box(a[0],.052,a[1],.15,.012,.10,36);}
+ }
  // Actual photograph shows a steep, fragmented rock cutting to the right.
  // Triangulated rock strata with alternating ridges, not a flat photo plane.
- const cliff=(y,t)=>4.7+y*.40+.38*Math.sin(t*.66+y*.96)+.26*Math.cos(t*1.31-y*2.8);
+ const cliff=(y,t)=>4.55+y*.40+.45*Math.sin(t*.66+y*.96)+.29*Math.cos(t*1.31-y*2.8)+.16*Math.sin(t*3.0+y*1.2);
  for(let t=2.5;t<19;t+=1.1)for(let y=0;y<8.3;y+=.92){
   const a=[cliff(y,t),y-.06,t],b=[cliff(y+.92,t),y+.86,t],c=[cliff(y+.92,t+1.1),y+.86,t+1.1],d=[cliff(y,t+1.1),y-.06,t+1.1];
   const mid=[(a[0]+b[0]+c[0]+d[0])/4-.16-.44*rand(t,y),y+.40,t+.5];
@@ -387,7 +472,11 @@ function addPortalYard(m){
   const d=norm(sub(p(...b),p(...a))),u=norm(cross(d,Math.abs(d[1])>.85?[1,0,0]:[0,1,0])),v=cross(d,u);
   for(const [at,s,rr] of [[p(...a),-1,r],[p(...b),1,r*.90]]){
    const c=at.map((x,j)=>x+d[j]*s*.004);
-   for(let i=0;i<12;i++){const ring=k=>c.map((q,j)=>q+rr*(u[j]*Math.cos(k*TAU/12)+v[j]*Math.sin(k*TAU/12)));m.tri(c,ring(i),ring(i+1),40);}
+   const ring=(k,radius)=>c.map((q,j)=>q+rr*radius*(u[j]*Math.cos(k*TAU/16)+v[j]*Math.sin(k*TAU/16)));
+   for(let i=0;i<16;i++){
+    m.tri(c,ring(i,.28),ring(i+1,.28),40);
+    for(const [a,b,mat] of [[.28,.32,47],[.32,.52,40],[.52,.56,47],[.56,.76,40],[.76,.80,47],[.80,.94,40],[.94,1,34]])m.quad(ring(i,a),ring(i+1,a),ring(i+1,b),ring(i,b),mat);
+   }
   }
  }
  // Horizontal crib bench: 2 courses of timber, front row at t=6.65.
@@ -396,20 +485,71 @@ function addPortalYard(m){
  for(let j=0;j<4;j++)for(let k=0;k<4-j;k++){let x=3.65+k*.32+j*.15,t=3.4+.16*rand(j,k),y=.14+j*.255;log([x,y,t],[x+.06,y+.04,t+2.7+rand(k,j)*.4],.145+.016*rand(j,k))}
  // Squared mine timbers farther behind, staggered ends.
  for(let j=0;j<5;j++)for(let k=0;k<4;k++)box(2.25+k*.31, .10+j*.22,9.65+.11*rand(j,k),.29,.20,2.0+.50*rand(k,j),31);
- // Modest timber shelter on left, with corrugated roof and slab wall.
- const l=-4.9,r=-2.15,f=6.2,b=10.0;
- for(let t=f;t<=b;t+=1.75)for(let x of [l,r])box(x,1.12,t,.16,2.24,.18,31);
- for(let t=f;t<b;t+=.18){box(l,1.0,t,.07,2.0,.17,31);quad([l-.18,2.64,t],[r+.21,2.21,t],[r+.21,2.21,t+.18],[l-.18,2.64,t+.18],32);}
- for(let x=l;x<r;x+=.22)box(x,1.02,b,.205,2.04,.08,31);
- box((l+r)/2,2.27,f,r-l,.16,.18,31);box((l+r)/2,2.28,b,r-l,.16,.18,31);
+ // Open-sided timber work shelter. Photo-derived period details; dimensions interpreted.
+ const l=-4.40,r=-2.0,f=4.9,b=8.5;
+ const roofY=x=>2.58-(x-l)*.13;
+ // Raised uneven plank sill, heavy posts and exposed rafters.
+ for(const t of [f,b])for(const x of [l,r]){
+  box(x,1.10,t,.20,2.28,.21,31);
+  box(x,.04,t,.27,.12,.28,38);
+ }
+ for(const x of [l,r]){
+  box(x,roofY(x)-.14,(f+b)/2,.15,.20,b-f+.27,44);
+  box(x,1.26,b,.13,2.37,.14,31);
+ }
+ for(const t of [f,f+1.17,f+2.34,b]){
+  box((l+r)/2,2.39,t,r-l+.45,.16,.13,44);
+  rod([l,1.75,t],[l+.60,2.37,t],.068,.068,31,4);
+  rod([r,1.70,t],[r-.63,2.36,t],.068,.068,31,4);
+ }
+ // Dark interior, weathered split slabs with visible gaps and two cross rails.
+ quad([l-.015,.10,b+.02],[r+.015,.10,b+.02],[r+.015,2.42,b+.02],[l-.015,2.42,b+.02],37);
+ for(let x=l+.10,k=0;x<r-.06;x+=.19,k++){
+  let h=2.05+.11*rand(k,2),w=.14+.035*rand(k,4);
+  box(x,h/2+.14,b-.03,w,h,.085,31);
+  if(k%3===0){box(x,.53,b-.081,.026,.026,.012,37);box(x,1.69,b-.081,.026,.026,.012,37);}
+ }
+ for(const y of [.49,1.67])box((l+r)/2,y,b-.095,r-l+.03,.10,.105,44);
+ // Left wall: mismatched vertical slabs with darker battens; open front and near side.
+ for(let t=f+.10,k=0;t<b;t+=.17,k++){
+  let h=2.18+.08*rand(k,3);box(l-.03,h/2+.08,t,.085,h,.14+.015*rand(k,7),31);
+  if(k%5===0)box(l+.035,1.1,t,.035,2.04,.06,44);
+ }
+ // Partial corrugated galvanised iron wall on the far half of the right side.
+ for(let t=b-1.16;t<b+.015;t+=.055){
+  let x=r+.035+.026*Math.sin((t-b)*TAU/.155),x2=r+.035+.026*Math.sin((t-b+.055)*TAU/.155);
+  quad([x,.16,t],[x2,.16,t+.055],[x2,2.26,t+.055],[x,2.26,t],32);
+ }
+ for(const y of [.17,2.28])box(r+.04,y,b-.59,.09,.08,1.28,44);
+ // Corrugations are real folded geometry, with sheet laps and exposed timber fascia.
+ const rf=f-.35,rb=b+.37,x0=l-.33,x1=r+.38;
+ for(let t=rf,k=0;t<rb;t+=.041,k++){
+  const t2=Math.min(t+.041,rb),h1=.027*Math.sin((t-rf)*TAU/.145),h2=.027*Math.sin((t2-rf)*TAU/.145);
+  for(const [a,c] of [[x0,(l+r)*.5],[(l+r)*.5,x1]]){
+   quad([a,roofY(a)+h1,t],[c,roofY(c)+h1,t],[c,roofY(c)+h2,t2],[a,roofY(a)+h2,t2],32);
+  }
+ }
+ box((l+r)/2,2.45,rf+.04,x1-x0,.16,.13,44,.0);
+ box(r+.30,roofY(r+.30)-.07,(rf+rb)/2,.09,.17,rb-rf,44);
+ for(let t=f+.18;t<b;t+=1.2)box(r+.32,roofY(r+.32)-.10,t,.018,.022,.022,37);
+ // Work bench, low timber rail and period barrel inside the open bay.
+ box(l+.58,.82,b-.63,.92,.12,1.02,44);
+ for(const dx of [-.32,.32])for(const dt of [-.40,.40])box(l+.58+dx,.42,b-.63+dt,.085,.79,.085,31);
+ const barrel=[l+.55,0,f+1.15];
+ rod(barrel,[barrel[0],.72,barrel[2]],.25,.26,34,16);
+ for(const y of [.13,.59])rod([barrel[0],y,barrel[2]],[barrel[0],y+.046,barrel[2]],.268,.268,36,16);
+ rod([barrel[0],.721,barrel[2]],[barrel[0],.735,barrel[2]],.257,.257,44,16);
+ // Small stacks of sawn offcuts and a metal tin under the roof.
+ for(let i=0;i<6;i++)box(l+.45+.10*rand(i,4),.07+i*.075,b-.25,.38,.065,.62+.10*rand(i,9),44);
+ rod([l+.65,.89,b-.63],[l+.65,1.08,b-.63],.085,.085,42,14);
  // Tall pole/wooden crossbar and period white porcelain insulators.
- for(const [x,t,h] of [[-2.0,5.4,3.35],[-3.3,12,3.8]]){
+ for(const [x,t,h] of [[-3.20,4.25,3.35],[-3.3,12,3.8]]){
   rod([x,-.06,t],[x,h,t],.10,.075,34);
   box(x,h-.13,t,1.48,.14,.13,31);
   for(const dx of [-.53,.53]){rod([x+dx,h-.06,t],[x+dx,h+.10,t],.075,.055,41,10);rod([x+dx,h+.02,t],[x+dx,h+.08,t],.095,.095,41,10);}
  }
  for(const dx of [-.53,.53])for(let k=0;k<9;k++){
-  const a=k/9,b=(k+1)/9,wire=t=>[-2+dx-1.3*t,3.45+.45*t-.52*t*(1-t),5.4+6.6*t];rod(wire(a),wire(b),.012,.012,37,5);
+  const a=k/9,b=(k+1)/9,wire=t=>[-3.20+dx-.10*t,3.45+.45*t-.52*t*(1-t),4.25+7.75*t];rod(wire(a),wire(b),.012,.012,37,5);
  }
  // Crib tins on the stack and ground beside the seated figures.
  for(const [x,y,t] of [[2.57,.45,6.43],[3.36,.0,5.90]]){
@@ -433,6 +573,17 @@ function addPortalYard(m){
  }
  for(let i=0;i<82;i++){let x=(rand(i,11)-.5)*49,t=14+rand(i,19)*44;tree(x,t,2.6+rand(i,13)*5.2)}
  for(let i=0;i<38;i++){let t=12.6+rand(i,12)*13,x=(rand(i,14)-.5)*18;if(x>3.8&&x<7)continue;crown(x,hill(x,t)+.38,t,.48+rand(i,19)*.53,.45+rand(i,11)*.4,i+30);}
+ // Ferns and low scrub around the cutting, against the timber yard.
+ for(let k=0;k<24;k++){
+  let x=4.2+rand(k,3)*.65,t=3+rand(k,7)*13,y=.0,h=.18+.36*rand(k,8);
+  if(x<4.6&&t<8.1)continue;
+  for(let j=0;j<7;j++){let a=j*TAU/7+rand(k,j),dx=Math.cos(a),dz=Math.sin(a);
+   for(let n=1;n<=5;n++){let u=n/5,L=h*.9,px=x+dx*L*u,pt=t+dz*L*u,py=y+h*Math.sin(u*1.6),w=.09*(1-u*.6);
+    tri([px,py,pt],[px-dz*w-dx*.055,py-.018,pt+dx*w-dz*.055],[px-dx*.055,py-.035,pt-dz*.055],33);
+    tri([px,py,pt],[px+dz*w-dx*.055,py-.018,pt-dx*w-dz*.055],[px-dx*.055,py-.035,pt-dz*.055],33);
+   }
+  }
+ }
  // Single narrow trunk and sparse bush close to the photographed rock cutting.
  tree(.85,14.2,8.3);
  for(let i=0;i<24;i++){let t=8+rand(i,5)*12,x=5+rand(i,7)*2.4,y=1+rand(i,1)*7;
@@ -1989,7 +2140,7 @@ function render(now){
  tickSound(dt,speed);if(now-hudClock>100){updateDrillAudio(now/1000);updateVentWind(now/1000);}
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const vp=mul(perspective(1.24,Math.max(.1,scene.width/Math.max(1,scene.height)),.055,92),look(eye,dir));
- gl.useProgram(program);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
+ gl.useProgram(program);gl.uniform1i(loc.uYardAtlas,4);gl.uniform1f(loc.uYardReady,yardReady?1:0);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
  const nearFixed=rideMode?[]:(g.fixedLights||[]).filter(l=>Math.hypot(l[0]-eye[0],l[2]-eye[2])<32).sort((a,b)=>Math.hypot(a[0]-eye[0],a[2]-eye[2])-Math.hypot(b[0]-eye[0],b[2]-eye[2]));
  for(let k=0;k<3;k++)gl.uniform4fv(loc['uFixed'+k],nearFixed[k]||[0,0,0,0]);
  gl.uniform4fv(loc.uPortal,[...portalEntry,...portalOut]);gl.uniform1f(loc.uPortalOn,!rideMode&&g===geometry[activePortalLevel]?1:0);gl.uniform1f(loc.uLamp,lamp?(rideMode ? .54 : 1):0);gl.uniform1f(loc.uStopeView,!rideMode&&stopeNear(g,player.x,player.z)?1:0);gl.uniform1f(loc.uRide,rideMode);gl.uniform1f(loc.uTime,now/1000);gl.uniform1f(loc.uShaftShift,shaftShift);gl.uniform1f(loc.uLandingOn,landingOn);
