@@ -19,7 +19,7 @@ precision highp float;
 varying vec3 vPos;varying vec3 vNorm;varying float vMat;
 uniform vec3 uEye,uForward,uStation,uLanding,uMiner0,uMiner1,uWorkLight;uniform float uStopeView,uLamp,uRide,uTime,uShaftShift,uLandingOn,uMinerOn0,uMinerOn1,uWorkOn;
 uniform vec4 uFixed0,uFixed1,uFixed2;
-uniform sampler2D uRock,uMiners,uDriller,uYardAtlas,uPortalPhoto,uPortalExtension;uniform float uYardReady,uPhotoMode,uPortalExtensionReady;uniform vec4 uPortal;uniform float uPortalOn;
+uniform sampler2D uRock,uMiners,uDriller,uYardAtlas;uniform float uYardReady;uniform vec4 uPortal;uniform float uPortalOn;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 // Three-dimensional surface materials use a compact shared diffuse atlas.
@@ -28,56 +28,12 @@ vec3 yardSample(vec2 uv,vec2 tile){vec2 z=1.-abs(mod(uv,2.)-1.);return texture2D
 float fixedLight(vec4 l,vec3 p,vec3 n){vec3 delta=l.xyz-p;float d=length(delta);return l.w*(.40+.60*max(0.,dot(n,delta/max(.05,d))))/(1.+d*.45+d*d*.55);}
 void main(){
  vec3 p=vPos,n=normalize(vNorm);vec3 delta=p-uEye;float d=max(.15,length(delta));vec3 dir=delta/d;
- // The authentic No. 4 Adit photograph is displayed on a perspective-correct world-space plate.
- // Geometry, rails and light in front of it still belong to the 3D mine.
- if(vMat>47.5&&vMat<49.5){
-  vec2 rel=p.xz-uPortal.xy;vec2 outDir=uPortal.zw;
-  float x=dot(rel,vec2(-outDir.y,outDir.x));
-  const float photoW=5.10,photoH=3.6311;
-  float t=dot(rel,outDir),fold=.90;
-  bool apron=vMat>48.5;
-  vec2 uv=vec2(x/photoW+.5,apron?fold+(1.-fold)*clamp((2.55-t)/1.53,0.,1.):fold-(p.y+.075)/photoH);
-  // Never stretch a photograph's border pixels. Feather its finite edge into
-  // the existing textured 3D landscape; the original archival texture is unchanged.
-  float edgeX=min(uv.x,1.-uv.x);
-  float edgeY=uv.y;
-  vec3 c=texture2D(uPortalPhoto,clamp(uv,vec2(.002),vec2(.998))).rgb;
-  float coverage=smoothstep(0.,.075,edgeX)*smoothstep(0.,.085,edgeY);
-  if(uPortalExtensionReady>.5){
-   // Registered wider scenery is sampled only around the original photograph.
-   // Keep the real people and historical detail in the entire original rectangle.
-   vec2 extUV=vec2(.23889,.19444)+uv*vec2(.57222,.81667);
-   float extX=min(extUV.x,1.-extUV.x),extY=extUV.y;
-   float extCoverage=smoothstep(0.,.055,extX)*smoothstep(0.,.065,extY);
-   vec3 ext=texture2D(uPortalExtension,clamp(extUV,vec2(.002),vec2(.998))).rgb;
-   float core=smoothstep(-.003,.018,edgeX)*smoothstep(-.003,.045,edgeY);
-   c=mix(ext,c,core);
-   coverage=max(core,extCoverage);
-   if(apron){coverage=max(core,extCoverage*(1.-smoothstep(.966,1.,extUV.y)));}
-  }
-  if(!apron&&coverage<=.001)discard;
-  if(apron){
-   float q=texture2D(uRock,p.xz*.83).r;
-   vec3 ground=mix(vec3(.15,.14,.12),vec3(.40,.37,.31),q);
-   if(uYardReady>.5)ground=mix(ground,yardSample(vec2(x*1.08,t*1.08),vec2(0.,1.)),.78);
-   float fade=smoothstep(1.05,2.12,t)*coverage;
-   c=mix(ground,c,fade);
-   coverage=1.;
-  }
-  gl_FragColor=vec4(pow(clamp(c*1.035,0.,1.),vec3(.96)),coverage);return;
- }
  // Daylit yard: textured materials and soft contact shadows without extra downloads.
  if(vMat>29.5){
   float q=texture2D(uRock,p.xz*.83).r,b=noise(p*.42);
   vec2 rel=p.xz-uPortal.xy, axis=uPortal.zw;
   float x=dot(rel,vec2(-axis.y,axis.x)),t=dot(rel,axis);
   vec3 c;float spec=0.,gloss=14.,occ=1.;
-  // The photograph contains its own historical foreground timber. Stop the reconstructed yard rails
-  // and loose stones at the transition, leaving the existing underground rails untouched.
-  if(uPhotoMode>.5&&t>1.10&&t<2.56){
-   if(abs(x)<.95&&(abs(vMat-36.)<.1||abs(vMat-44.)<.1||abs(vMat-46.)<.1))discard;
-   if(abs(vMat-38.)<.1&&p.y<.32&&abs(x)<3.35)discard;
-  }
   float side=abs(dot(n,vec3(-axis.y,0.,axis.x)));
   if(vMat<30.5)c=mix(vec3(.17,.15,.13),vec3(.39,.35,.28),q*.7+b*.3);
   else if(vMat<31.5|| (vMat>43.5&&vMat<44.5)){
@@ -283,7 +239,7 @@ void main(){
 function shader(type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
 let program=gl.createProgram();try{gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))}catch(e){$('errorText').textContent='Unable to initialise the 3D renderer: '+e.message;$('error').classList.remove('hidden');throw e}
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(.009,.012,.012,1);
-const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uYardAtlas','uYardReady','uPortalPhoto','uPortalExtension','uPortalExtensionReady','uPhotoMode','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
+const loc={};for(let k of ['aPos','aNormal','aMat'])loc[k]=gl.getAttribLocation(program,k);for(let k of ['uVP','uEye','uForward','uStation','uLamp','uRide','uTime','uShaftShift','uRock','uMiners','uDriller','uWorkLight','uWorkOn','uLanding','uLandingOn','uStopeView','uMiner0','uMiner1','uMinerOn0','uMinerOn1','uPortal','uPortalOn','uYardAtlas','uYardReady','uFixed0','uFixed1','uFixed2'])loc[k]=gl.getUniformLocation(program,k);
 // A wholly offline, repeatable procedural texture; no external requests.
 const rockTex=gl.createTexture();
 gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);
@@ -299,23 +255,6 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uYardAtlas,4);
 if(window.MAGNET_YARD_ATLAS){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,yardTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);yardReady=true};img.onerror=()=>console.warn('No. 4 yard material atlas unavailable; procedural materials retained');img.src=window.MAGNET_YARD_ATLAS;}
- // Shared display copy of Paul's original photograph; procedural yard remains a fallback.
- let yardPhotoMode=true,portalPhotoReady=false,portalPhotoMesh=null;
- const portalPhotoTexture=gl.createTexture();
- gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,portalPhotoTexture);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([70,70,64]));
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uPortalPhoto,5);
- if(window.MAGNET_PORTAL_PHOTO){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,portalPhotoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);portalPhotoReady=true;};img.onerror=()=>console.warn('No. 4 historical photo unavailable; reconstructed yard retained');img.src=window.MAGNET_PORTAL_PHOTO;}
-// Optional illustrative perimeter; failure safely leaves the feathered original photo.
-const portalExtensionTexture=gl.createTexture();let portalExtensionReady=false;
-gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,portalExtensionTexture);
-gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([70,70,64]));
-for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
-for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
-gl.activeTexture(gl.TEXTURE0);gl.uniform1i(loc.uPortalExtension,6);
-if(window.MAGNET_PORTAL_EXTENSION){const img=new Image();img.onload=()=>{gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,portalExtensionTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);portalExtensionReady=true;};img.src=window.MAGNET_PORTAL_EXTENSION;}
 const rockImage=new Image();
 rockImage.onload=()=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rockTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,rockImage);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)};
 rockImage.src="assets/rock.png";
@@ -652,21 +591,6 @@ function addPortalYard(m){
  quad([-58,-14,72],[58,-14,72],[58,45,72],[-58,45,72],35);
 }
 
-function drawPortalPhotograph(){
- if(!yardPhotoMode||!portalPhotoReady||g!==geometry[portalLevel])return;
- if(Math.hypot(player.x-portalEntry[0],player.z-portalEntry[1])>30)return;
- if(!portalPhotoMesh){
-  const m=new Mesh(),p=(x,y)=>[portalEntry[0]+portalRight[0]*x+portalOut[0]*2.55,y,portalEntry[1]+portalRight[1]*x+portalOut[1]*2.55];
-  // Finite photo with a feathered perimeter over the reconstructed yard.
-  m.quad(p(-11,-.075),p(11,-.075),p(11,6.5),p(-11,6.5),48);
-  const q=(x,t)=>[portalEntry[0]+portalRight[0]*x+portalOut[0]*t,-.067,portalEntry[1]+portalRight[1]*x+portalOut[1]*t];
-  m.quad(q(-3.35,1.02),q(3.35,1.02),q(3.35,2.55),q(-3.35,2.55),49);
-  portalPhotoMesh=m.upload();
- }
- gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
- portalPhotoMesh.draw();
- gl.disable(gl.BLEND);
-}
 function shellMesh(g){
  const recessCaps=[...stopeCaps(g),...(g.ventRecesses||[])];
  const m=new Mesh(), p=g.seg.flat().concat([g.landing],recessCaps.flatMap(s=>s.slice(0,2)));const ox=Math.floor((Math.min(...p.map(v=>v[0]))-4)/GRID)*GRID,oz=Math.floor((Math.min(...p.map(v=>v[1]))-4)/GRID)*GRID;
@@ -1427,7 +1351,7 @@ function drawRigMiner(man,vp,eye,dir,station){
 }
 
 function drawYardMiners(vp,eye,dir,station,t){
- if((yardPhotoMode&&portalPhotoReady)||!showMiners||!rigMiner||g!==geometry[portalLevel]||Math.hypot(eye[0]-portalEntry[0],eye[2]-portalEntry[1])>17)return;
+ if(!showMiners||!rigMiner||g!==geometry[portalLevel]||Math.hypot(eye[0]-portalEntry[0],eye[2]-portalEntry[1])>17)return;
  for(const [x,z,phase,turn] of [[1.92,6.72,0,.16],[3.12,6.74,2.3,-.18]]){
   const f=norm([-portalOut[0]+portalRight[0]*turn,-portalOut[1]+portalRight[1]*turn]);
   drawRigMiner({x:portalEntry[0]+portalRight[0]*x+portalOut[0]*z,z:portalEntry[1]+portalRight[1]*x+portalOut[1]*z,f,phase:t*.55+phase,headYaw:turn,variant:1,height:1.74,seated:true,yardColour:phase?2:1},vp,eye,dir,station);
@@ -2101,15 +2025,7 @@ function tickSound(dt,speed){if(!sound||!ac||paused)return;if(ride){rattleTimer-
  }}
 
 
-// Keep the No. 4 archival view within its blended viewing area; no survey geometry changed.
-function playerCanWalk(x,z){
- if(yardPhotoMode&&portalPhotoReady&&g===geometry[portalLevel]){
-  const rel=[x-portalEntry[0],z-portalEntry[1]];
-  if(Math.hypot(...rel)<4&&dot(rel,portalOut)>.60)return false;
- }
- return inside(g,x,z,PLAYER);
-}
-function move(dt){if(paused||ride)return;let turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);player.yaw+=turn*dt*1.8;let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);walking=!!(f||s);if(!walking){stepIdle+=dt;return}const n=Math.hypot(f,s),fast=keys.has('ShiftLeft')||keys.has('ShiftRight'),speed=(fast?3.2:1.6)*dt;f/=n;s/=n;let dx=(Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed,dz=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*s)*speed;let px=player.x,pz=player.z;if(playerCanWalk(px+dx,pz+dz)){player.x+=dx;player.z+=dz}else{if(playerCanWalk(px+dx,pz))player.x+=dx;if(playerCanWalk(player.x,pz+dz))player.z+=dz}
+function move(dt){if(paused||ride)return;let turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);player.yaw+=turn*dt*1.8;let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);walking=!!(f||s);if(!walking){stepIdle+=dt;return}const n=Math.hypot(f,s),fast=keys.has('ShiftLeft')||keys.has('ShiftRight'),speed=(fast?3.2:1.6)*dt;f/=n;s/=n;let dx=(Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed,dz=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*s)*speed;let px=player.x,pz=player.z;if(inside(g,px+dx,pz+dz,PLAYER)){player.x+=dx;player.z+=dz}else{if(inside(g,px+dx,pz,PLAYER))player.x+=dx;if(inside(g,player.x,pz+dz,PLAYER))player.z+=dz}
  let moved=Math.hypot(player.x-px,player.z-pz);player.walked+=moved;headBob+=moved*8.7;
  if(moved<.0001){walking=false;stepIdle+=dt;return}
  if(stepIdle>.24){deltaSound=0;stepTarget=.23}
@@ -2224,7 +2140,7 @@ function render(now){
  tickSound(dt,speed);if(now-hudClock>100){updateDrillAudio(now/1000);updateVentWind(now/1000);}
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const vp=mul(perspective(1.24,Math.max(.1,scene.width/Math.max(1,scene.height)),.055,92),look(eye,dir));
- gl.useProgram(program);gl.uniform1i(loc.uYardAtlas,4);gl.uniform1i(loc.uPortalPhoto,5);gl.uniform1i(loc.uPortalExtension,6);gl.uniform1f(loc.uPortalExtensionReady,portalExtensionReady?1:0);gl.uniform1f(loc.uPhotoMode,yardPhotoMode&&portalPhotoReady&&!rideMode&&g===geometry[portalLevel]?1:0);gl.uniform1f(loc.uYardReady,yardReady?1:0);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
+ gl.useProgram(program);gl.uniform1i(loc.uYardAtlas,4);gl.uniform1f(loc.uYardReady,yardReady?1:0);gl.uniformMatrix4fv(loc.uVP,false,vp);gl.uniform3fv(loc.uEye,eye);gl.uniform3fv(loc.uForward,dir);gl.uniform3fv(loc.uStation,station);gl.uniform3fv(loc.uLanding,landingLight);
  const nearFixed=rideMode?[]:(g.fixedLights||[]).filter(l=>Math.hypot(l[0]-eye[0],l[2]-eye[2])<32).sort((a,b)=>Math.hypot(a[0]-eye[0],a[2]-eye[2])-Math.hypot(b[0]-eye[0],b[2]-eye[2]));
  for(let k=0;k<3;k++)gl.uniform4fv(loc['uFixed'+k],nearFixed[k]||[0,0,0,0]);
  gl.uniform4fv(loc.uPortal,[...portalEntry,...portalOut]);gl.uniform1f(loc.uPortalOn,!rideMode&&g===geometry[activePortalLevel]?1:0);gl.uniform1f(loc.uLamp,lamp?(rideMode ? .54 : 1):0);gl.uniform1f(loc.uStopeView,!rideMode&&stopeNear(g,player.x,player.z)?1:0);gl.uniform1f(loc.uRide,rideMode);gl.uniform1f(loc.uTime,now/1000);gl.uniform1f(loc.uShaftShift,shaftShift);gl.uniform1f(loc.uLandingOn,landingOn);
@@ -2239,7 +2155,7 @@ function render(now){
  let l0=actorInfo?.visible[0]?.light,l1=actorInfo?.visible[1]?.light;
  gl.uniform3fv(loc.uMiner0,l0||[0,0,0]);gl.uniform3fv(loc.uMiner1,l1||[0,0,0]);
  gl.uniform1f(loc.uMinerOn0,l0?1:0);gl.uniform1f(loc.uMinerOn1,l1?1:0);
- if(activeMesh)activeMesh.draw();if(!rideMode)drawPortalPhotograph();if(!rideMode){drawPoints(paused?0:dt);drawVentEffects(now/1000,paused?0:dt,eye,dir);}
+ if(activeMesh)activeMesh.draw();if(!rideMode){drawPoints(paused?0:dt);drawVentEffects(now/1000,paused?0:dt,eye,dir);}
  if(rideMode){cageStatic.draw();if(gateMesh)gateMesh.draw()}
  else{
   if(drillMesh)drillMesh.draw();if(actorInfo?.rig)for(const person of actorInfo.rig)drawRigMiner(person,vp,eye,dir,station);drawYardMiners(vp,eye,dir,station,now/1000);if(dropMesh)dropMesh.free();dropMesh=makeDrips(now/1000).upload();dropMesh.draw();
