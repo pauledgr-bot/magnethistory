@@ -2101,7 +2101,15 @@ function tickSound(dt,speed){if(!sound||!ac||paused)return;if(ride){rattleTimer-
  }}
 
 
-function move(dt){if(paused||ride)return;let turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);player.yaw+=turn*dt*1.8;let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);walking=!!(f||s);if(!walking){stepIdle+=dt;return}const n=Math.hypot(f,s),fast=keys.has('ShiftLeft')||keys.has('ShiftRight'),speed=(fast?3.2:1.6)*dt;f/=n;s/=n;let dx=(Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed,dz=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*s)*speed;let px=player.x,pz=player.z;if(inside(g,px+dx,pz+dz,PLAYER)){player.x+=dx;player.z+=dz}else{if(inside(g,px+dx,pz,PLAYER))player.x+=dx;if(inside(g,player.x,pz+dz,PLAYER))player.z+=dz}
+// Keep the No. 4 archival view within its blended viewing area; no survey geometry changed.
+function playerCanWalk(x,z){
+ if(yardPhotoMode&&portalPhotoReady&&g===geometry[portalLevel]){
+  const rel=[x-portalEntry[0],z-portalEntry[1]];
+  if(Math.hypot(...rel)<4&&dot(rel,portalOut)>.60)return false;
+ }
+ return inside(g,x,z,PLAYER);
+}
+function move(dt){if(paused||ride)return;let turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);player.yaw+=turn*dt*1.8;let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);walking=!!(f||s);if(!walking){stepIdle+=dt;return}const n=Math.hypot(f,s),fast=keys.has('ShiftLeft')||keys.has('ShiftRight'),speed=(fast?3.2:1.6)*dt;f/=n;s/=n;let dx=(Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed,dz=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*s)*speed;let px=player.x,pz=player.z;if(playerCanWalk(px+dx,pz+dz)){player.x+=dx;player.z+=dz}else{if(playerCanWalk(px+dx,pz))player.x+=dx;if(playerCanWalk(player.x,pz+dz))player.z+=dz}
  let moved=Math.hypot(player.x-px,player.z-pz);player.walked+=moved;headBob+=moved*8.7;
  if(moved<.0001){walking=false;stepIdle+=dt;return}
  if(stepIdle>.24){deltaSound=0;stepTarget=.23}
