@@ -80,12 +80,12 @@ nav{padding:20px 5.5vw;background:var(--paper)}.nav-feature{color:#955330;font-w
 .feature-actions{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.feature-button{display:inline-flex;align-items:center;gap:28px;background:#e2b185;color:#202923;padding:17px 22px;font-size:13px;font-weight:700;letter-spacing:.015em;transition:background .2s}.feature-button:hover{background:#f5d3ac}.feature-button span{font-size:22px;line-height:1}
 .history-link{font-size:13px;color:#f3ead9;text-decoration:underline;text-underline-offset:5px}
 .devices{margin-top:23px;color:#c9c7b7;font:12px 'DM Mono',monospace;letter-spacing:.03em}
-.feature-caption{position:absolute;bottom:19px;right:3vw;color:#eee8d9;font-size:11px;text-shadow:0 1px 4px #000}
+
 .gateway{display:grid;grid-template-columns:repeat(3,1fr);padding:0 7vw;border-bottom:1px solid var(--rule);background:#eee8d9}.gateway>a{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:29px 26px;border-right:1px solid var(--rule)}.gateway>a:first-child{padding-left:0}.gateway>a:last-child{border-right:0;padding-right:0}.gateway h2{font:normal 25px/1.15 'DM Serif Display',Georgia,serif;margin:0 0 7px}.gateway p{font-size:13px;margin:0;color:#505a4e}.gateway span{font-size:22px;color:#955330}.gateway a:hover h2{color:#955330}
 .book-hero{min-height:480px;grid-template-columns:1.07fr .93fr}.book-hero .hero-copy{padding:72px 7vw}.book-hero h2{font:normal clamp(42px,4.7vw,70px)/.98 'DM Serif Display',Georgia,serif;letter-spacing:-.035em;margin:15px 0 20px}.book-hero p{font-size:16px}.book-hero .hero-art .book{top:9%;width:min(180px,40%)}
 a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
 @media (max-width:1000px){.feature-copy{width:58%}.feature-visual{left:33%}.feature-actions{gap:15px}}
-@media (max-width:760px){nav{padding:16px 6vw;gap:16px}nav .links{display:flex;gap:12px;font-size:10px;letter-spacing:0}nav .links a:not(.nav-feature):not([href="#book"]){display:none}.brand{font-size:25px}.feature{display:flex;min-height:0;flex-direction:column;align-items:stretch}.feature-visual{position:relative;inset:auto;height:290px;z-index:0;order:0}.feature-visual img{object-position:50% 38%}.feature::after{display:none}.feature-copy{width:100%;padding:34px 7vw 35px;order:1;max-width:none}.feature h1{font-size:58px}.feature-copy p{font-size:16px}.feature-caption{position:absolute;top:270px;bottom:auto;right:12px;font-size:9px}.feature-actions{gap:18px}.gateway{grid-template-columns:1fr;padding:0 7vw}.gateway>a,.gateway>a:first-child,.gateway>a:last-child{padding:22px 0;border-right:0;border-bottom:1px solid var(--rule)}.gateway>a:last-child{border-bottom:0}.gateway h2{font-size:24px}.book-hero{grid-template-columns:1fr}.book-hero .hero-copy{padding:45px 7vw}.book-hero .hero-art{height:360px}}
+@media (max-width:760px){nav{padding:16px 6vw;gap:16px}nav .links{display:flex;gap:12px;font-size:10px;letter-spacing:0}nav .links a:not(.nav-feature):not([href="#book"]){display:none}.brand{font-size:25px}.feature{display:flex;min-height:0;flex-direction:column;align-items:stretch}.feature-visual{position:relative;inset:auto;height:290px;z-index:0;order:0}.feature-visual img{object-position:50% 38%}.feature::after{display:none}.feature-copy{width:100%;padding:34px 7vw 35px;order:1;max-width:none}.feature h1{font-size:58px}.feature-copy p{font-size:16px}.feature-actions{gap:18px}.gateway{grid-template-columns:1fr;padding:0 7vw}.gateway>a,.gateway>a:first-child,.gateway>a:last-child{padding:22px 0;border-right:0;border-bottom:1px solid var(--rule)}.gateway>a:last-child{border-bottom:0}.gateway h2{font-size:24px}.book-hero{grid-template-columns:1fr}.book-hero .hero-copy{padding:45px 7vw}.book-hero .hero-art{height:360px}}
 @media(max-width:370px){.feature h1{font-size:49px}}
 
 
@@ -94,7 +94,7 @@ a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
 .book-hero .hero-copy,.book-hero .hero-art,.gateway>a,.gateway>a>div{min-width:0}
 .feature-button{max-width:100%}
 .feature-photo{display:block}
-@media(max-width:760px){.book-hero{grid-template-columns:minmax(0,1fr)}.feature-caption{max-width:calc(100% - 24px);text-align:right}}
+@media(max-width:760px){.book-hero{grid-template-columns:minmax(0,1fr)}}
 
 
 /* Mine significance: independently scoped; preserves the walkthrough hero. */
@@ -102,7 +102,7 @@ a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
 .mine-significance .significance-intro{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:5vw;margin-bottom:32px}
 .mine-significance h2{font:normal clamp(35px,4.4vw,58px)/1.05 'DM Serif Display',Georgia,serif;letter-spacing:-.035em;margin:10px 0 0;max-width:610px}
 .mine-significance .label{color:#8c4c2e}
-.mine-significance .significance-lead{font-size:16px;line-height:1.75;max-width:640px;margin:0;color:#3e4c43}
+.mine-significance .significance-lead{font-size:clamp(18px,1.65vw,22px);line-height:1.65;max-width:640px;margin:0;color:#3e4c43}
 .significance-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:#e8e2d3;border-top:2px solid var(--pine);border-bottom:1px solid var(--rule);margin:0}
 .significance-stats>div{padding:24px clamp(15px,2.5vw,32px);border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);min-width:0;display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:7px}
 .significance-stats>div:nth-child(3n){border-right:0}.significance-stats>div:nth-child(n+4){border-bottom:0}
@@ -129,13 +129,12 @@ a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
   <p>Descend into a lost Tasmanian mine and explore selected underground workings across 16 reconstructed levels, brought to life from historical survey plans and mine records.</p>
   <div class="feature-actions"><a class="feature-button" href="mine-walkthrough.html">Enter the 3D walkthrough <span>→</span></a><a href="#story" class="history-link">Discover the history ↓</a></div>
   <div class="devices">Computer · iPad · Mobile</div></div>
-  <div class="feature-caption">Magnet Mine · Illustrative underground reconstruction</div>
 </section>
 <section class="gateway" aria-label="Explore Magnet"><a href="mine-3d.html"><div><h2>Underground in 3D</h2><p>See the mine workings from above.</p></div><span>↗</span></a><a href="lidar/"><div><h2>Beneath the vegetation</h2><p>Explore the interactive LiDAR map.</p></div><span>↗</span></a><a href="#book"><div><h2>The story of Magnet</h2><p>Discover the town, its people and the book.</p></div><span>↓</span></a></section>
 <section class="mine-significance" id="significance" aria-labelledby="significance-heading">
   <div class="significance-intro">
     <div><div class="label">Tasmania's industrial heritage</div><h2 id="significance-heading">Magnet — A Mine of State Significance.</h2></div>
-    <p class="significance-lead">Once one of Tasmania's leading silver producers, Magnet was a substantial mining enterprise with deep underground workings, its own railway, a concentrating mill and a hydro-electric power scheme. A 2013 archaeological assessment prepared for Mineral Resources Tasmania recognised the mine's heritage significance at the state level.</p>
+    <p class="significance-lead">Once one of Tasmania's leading silver producers, Magnet was a substantial mining enterprise with deep underground workings, its own railway, a concentrating mill and a hydro-electric power scheme.</p>
   </div>
   <dl class="significance-stats">
     <div><dt>Silver produced (estimated lifetime total)</dt><dd>7.98 <small>million oz</small></dd></div>
