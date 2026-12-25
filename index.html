@@ -96,6 +96,25 @@ a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
 .feature-photo{display:block}
 @media(max-width:760px){.book-hero{grid-template-columns:minmax(0,1fr)}.feature-caption{max-width:calc(100% - 24px);text-align:right}}
 
+
+/* Mine significance: independently scoped; preserves the walkthrough hero. */
+.mine-significance{padding:65px 7vw 60px;background:var(--paper);border-bottom:1px solid var(--rule)}
+.mine-significance .significance-intro{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:5vw;margin-bottom:32px}
+.mine-significance h2{font:normal clamp(35px,4.4vw,58px)/1.05 'DM Serif Display',Georgia,serif;letter-spacing:-.035em;margin:10px 0 0;max-width:610px}
+.mine-significance .label{color:#8c4c2e}
+.mine-significance .significance-lead{font-size:16px;line-height:1.75;max-width:640px;margin:0;color:#3e4c43}
+.significance-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:#e8e2d3;border-top:2px solid var(--pine);border-bottom:1px solid var(--rule);margin:0}
+.significance-stats>div{padding:24px clamp(15px,2.5vw,32px);border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);min-width:0;display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:7px}
+.significance-stats>div:nth-child(3n){border-right:0}.significance-stats>div:nth-child(n+4){border-bottom:0}
+.significance-stats dt{font-size:13px;line-height:1.5;color:#405044}
+.significance-stats dd{margin:0;font:normal clamp(28px,3.65vw,49px)/1.06 'DM Serif Display',Georgia,serif;letter-spacing:-.025em;color:var(--pine);font-variant-numeric:lining-nums tabular-nums}
+.significance-stats dd small{font-size:.6em}
+.significance-bottom{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:26px}
+.significance-bottom p{font-size:12px;line-height:1.7;color:#505b51;max-width:720px;margin:0}
+.significance-more{flex:none;display:inline-flex;gap:18px;align-items:center;background:var(--pine);color:var(--paper);padding:15px 19px;font-size:13px;font-weight:700}
+.significance-more:hover{background:#385545}
+@media(max-width:760px){.mine-significance{padding:46px 7vw}.mine-significance .significance-intro{grid-template-columns:1fr;gap:17px;margin-bottom:24px}.significance-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.significance-stats>div:nth-child(n){border-bottom:1px solid var(--rule);border-right:1px solid var(--rule)}.significance-stats>div:nth-child(2n){border-right:0}.significance-stats>div:nth-child(n+5){border-bottom:0}.significance-bottom{flex-direction:column;align-items:flex-start;gap:18px}}
+
   </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "8e43f121ccc64841bd85e1bc9dca3094"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -113,6 +132,21 @@ a:focus-visible{outline:3px solid #b86e42;outline-offset:4px}
   <div class="feature-caption">Magnet Mine · Illustrative underground reconstruction</div>
 </section>
 <section class="gateway" aria-label="Explore Magnet"><a href="mine-3d.html"><div><h2>Underground in 3D</h2><p>See the mine workings from above.</p></div><span>↗</span></a><a href="lidar/"><div><h2>Beneath the vegetation</h2><p>Explore the interactive LiDAR map.</p></div><span>↗</span></a><a href="#book"><div><h2>The story of Magnet</h2><p>Discover the town, its people and the book.</p></div><span>↓</span></a></section>
+<section class="mine-significance" id="significance" aria-labelledby="significance-heading">
+  <div class="significance-intro">
+    <div><div class="label">Tasmania's industrial heritage</div><h2 id="significance-heading">Magnet — A Mine of State Significance.</h2></div>
+    <p class="significance-lead">Once one of Tasmania's leading silver producers, Magnet was a substantial mining enterprise with deep underground workings, its own railway, a concentrating mill and a hydro-electric power scheme. A 2013 archaeological assessment prepared for Mineral Resources Tasmania recognised the mine's heritage significance at the state level.</p>
+  </div>
+  <dl class="significance-stats">
+    <div><dt>Silver produced (estimated lifetime total)</dt><dd>7.98 <small>million oz</small></dd></div>
+    <div><dt>Ore mined (historical estimate)</dt><dd>620,000 <small>tons</small></dd></div>
+    <div><dt>Share of Tasmania's silver production in 1924</dt><dd>23.5%</dd></div>
+    <div><dt>Approx. depth of No. 16 Level</dt><dd>1,200 <small>ft</small></dd></div>
+    <div><dt>Length of the mine's railway (approx.)</dt><dd>10 <small>miles</small></dd></div>
+    <div><dt>Levels represented in the digital walkthrough</dt><dd>16</dd></div>
+  </dl>
+  <div class="significance-bottom"><p>Historical production figures are estimates reported by Cottle (1953), cited in McConnell &amp; Haygarth (2013); 1924 figures from the Secretary for Mines' annual report. See the article for the evidence and historical context.</p><a class="significance-more" href="mine-significance.html">How significant was Magnet Mine? <span aria-hidden="true">→</span></a></div>
+</section>
     <section class="intro" id="story"><div><div class="label">A story rooted in place</div><h2>More than a mining field.</h2></div><div><p>The story of Magnet is one of families, workers, businesses and institutions that built a thriving community in a remote part of Tasmania. Drawing on contemporary newspapers, official records, photographs and personal accounts, this research brings the people and history of Magnet back into focus.</p><div class="facts"><div><span>For readers</span><b>A local history</b></div><div><span>For researchers</span><b>Names &amp; records</b></div><div><span>For descendants</span><b>Family connections</b></div></div></div></section>
     <section class="hero book-hero" id="book"><div class="hero-copy"><div class="eyebrow">A Tasmanian mining history</div><h2>The story of Magnet.</h2><p>Discover the remarkable history of Magnet, a remote Tasmanian mining town, through the people who lived there, the industry that sustained it, and the community they built. This research forms the foundation of a forthcoming book, <em>Magnet: Rise and Fall of a Tarkine Mining Town</em>.</p><a class="button" href="#updates">Follow the project</a></div><div class="hero-art"><img class="hero-photo" src="bankandpomagnet.webp" srcset="bankandpomagnet-720.webp 720w, bankandpomagnet.webp 1430w" sizes="(max-width: 760px) 100vw, 47vw" width="1430" height="1100" loading="lazy" decoding="async" alt="Historic Magnet post and telegraph office with a family at the entrance" /><div class="book"><div class="book-solid"><div class="book-back" aria-hidden="true"></div><div class="book-spine" aria-hidden="true"><span>MAGNET</span><small>PAUL LEDGER</small></div><div class="book-top" aria-hidden="true"></div><div class="book-bottom" aria-hidden="true"></div><div class="book-edge" aria-hidden="true"></div><div class="book-front"><img src="bookcover-web.webp" decoding="async" alt="Cover of Magnet: Rise and Fall of a Tarkine Mining Town by Paul Ledger" width="1055" height="1491" /></div></div></div><div class="hero-note">Magnet Post &amp; Telegraph Office.</div></div></section>
     <section class="explore"><div class="section-head"><div><div class="label">The work ahead</div><h2>Following the evidence</h2></div><span class="arrow">↗</span></div><div class="cards"><a class="card" href="gaunt-records.html"><span class="num">01 / NAMES &amp; RECORDS</span><div><h3>An example of the work underway</h3><p>One surname shows how photographs, local organisations and directories help build Magnet’s story.</p></div><span>Explore the Gaunt example →</span></a><a class="card" href="lidar/"><span class="num">02 / PLACES &amp; MAPS</span><div><h3>A landscape of industry</h3><p>Explore Magnet’s terrain beneath the vegetation using an interactive LiDAR hillshade map.</p></div><span>Explore the interactive LiDAR map →</span></a><a class="card" href="magnet-timeline.html"><span class="num">03 / CHRONOLOGY</span><div><h3>Magnet at a glance</h3><p>A brief timeline offers a sense of the town’s changing fortunes, while the full story remains in the book.</p></div><span>Read the short timeline →</span></a></div></section>
