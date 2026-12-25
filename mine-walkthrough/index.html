@@ -683,5 +683,5 @@ if(saved&&Number.isInteger(saved.level)&&levels[saved.level]&&['x','z','yaw','pi
 function layout(){document.documentElement.style.setProperty('--navHeight',nav.offsetHeight+'px');const top=document.querySelector('.top');document.documentElement.style.setProperty('--hudHeight',top.offsetHeight+'px')}
 new ResizeObserver(layout).observe(nav);new ResizeObserver(layout).observe(document.querySelector('.top'));layout();
 setInterval(()=>{stopeButton.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');select.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');help.disabled=!!ride||historyOpen||!ap.classList.contains('hidden');mainMenu.disabled=!started||!!ride||historyOpen||!ap.classList.contains('hidden');save()},250);window.addEventListener('pagehide',save);
-})();</script></body></html>
+})();</script><script src="assets/bricknell-memorial-v1.js"></script></body></html>
 
