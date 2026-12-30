@@ -135,6 +135,7 @@ function stopeUI(){
  by('stopeDetail').textContent=!by('stopeVolume').checked?'1933 lower-level section outlines; No. 8 cyan plan footprints. No. 8 and No. 15 far south heights not surveyed.'
  :g?g.name+' · '+g.lode+' · illustrative width '+fmt(widthFt(g))+' ft; displayed '+fmt(widthFt(g)*x)+' ft. Neither is a survey measurement.'
  :widths.length?'Scenario widths '+fmt(Math.min(...widths))+'–'+fmt(Math.max(...widths))+' ft; displayed '+fmt(Math.min(...widths)*x)+'–'+fmt(Math.max(...widths)*x)+' ft. Not measured for these groups.':'';
+ if(by('stopeShow').checked)by('stopeDetail').textContent+=' · Cyan dashed width studies: recorded dimensions at approximate locations; shape and surviving void illustrative. No. 14 range 18–48 ft (1924), not assigned to specific drives.';
  draw()
 }
 for(const id of ['stopeShow','stopeVolume','stopePick','solidTunnels'])by(id).onchange=stopeUI;
@@ -183,6 +184,24 @@ stopeJump.onchange=()=>{const key=stopeJump.value;if(!key)return;const selected=
  by('stopeShow').checked=true;by('stopeVolume').checked=true;stopePick.value=key;by('stopeExaggeration').value=1;view('persp');
  cE=p.reduce((a,q)=>a+q[0],0)/p.length;cN=p.reduce((a,q)=>a+q[1],0)/p.length;cZ=p.reduce((a,q)=>a+q[2],0)/p.length;zoom=4.1;stopeUI();sync();
 };
+const recordedWidthStudies=[[13, "S13N", -49.408, 194.447, 36, 36, 5, "36 ft maximum stoped width · Nye (1923), p. 173"], [14, "S14S", -77.799, 168.102, 18, 18, 4, "18 ft worked-width example · Hales (1924), p. 7"], [14, "S14N", -84.742, 208.05, 48, 48, 5, "48 ft worked-width example · Hales (1924), p. 7"], [14, "S14N", -76.33934, 201.27576, 15, 20, 4.572, "15 ft floor / 20 ft above back; 15 ft high · Hales (1922), pp. 13–14"], [14, "S14N", -75.419, 193.361, 30, 30, 4, "30 ft extracted; 33 ft reported · Hales (1923), p. 8"]];
+
+function recordedStudyDraw(){
+ if(!by('stopeShow').checked)return;
+ for(const [lv,id,e,n,ft,upper,rise,caption] of recordedWidthStudies){
+  if(!active.has(lv)||(stopePick.value&&stopePick.value!==id))continue;
+  const line=lev.find(l=>l.level===lv).lines[0].points, z=line[0][2];
+  const ring=(width,h)=>Array.from({length:40},(_,i)=>{const t=i*Math.PI/20,r=width*.3048/2;return [e+r*Math.cos(t),n+r*Math.sin(t),z+h]});
+  const a=ring(ft,0),b=ring(upper,rise+2.5);
+  stopePoly(a,'rgba(109,215,235,.12)','#83dce4',[4,3]);
+  if(by('stopeVolume').checked){
+   if(upper!==ft)stopePoly(b,'rgba(109,215,235,.09)','#83dce4',[4,3]);
+   for(let i=0;i<40;i+=10){const p=project(a[i]),q=project(b[i]);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.strokeStyle='rgba(131,220,228,.4)';ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([])}
+  }
+  if(by('labels').checked)label([e,n,z+rise+2.5],caption+' *','#83dce4',6,-10);
+ }
+}
+
 function drawStopes(){
  const groups=stopeGroups(), faces=[];
  if(by('stopeVolume').checked)for(const g of groups){
@@ -222,7 +241,7 @@ by('manwayShow').onchange=draw;by('manwayHeads').onchange=draw;
 by('manwayFocus').onclick=()=>{const r=manwayRoutes.find(r=>r.id===by('manwayFocusSelect').value);active.clear();for(const n of r?[r.lower,r.upper]:[7,8,9,10,11,12,13,14,15,16])active.add(n);for(const id of ['newSouth','new11','southOverlay','riseOverlay','aditOverlay','grid','extraVentShow','ventShow','stopeShow','lodeOverlay'])by(id).checked=false;by('manwayShow').checked=true;view('persp');const pts=r?[r.lowerHead,r.upperHead]:manwayRoutes.flatMap(r=>[r.lowerHead,r.upperHead]);cE=(Math.min(...pts.map(p=>p[0]))+Math.max(...pts.map(p=>p[0])))/2;cN=(Math.min(...pts.map(p=>p[1]))+Math.max(...pts.map(p=>p[1])))/2;const heights=lev.filter(l=>active.has(l.level)).map(l=>l.z_m);cZ=(Math.min(...heights)+Math.max(...heights))/2;theta=-.72;pitch=.59;zoom=r?2.2:1.3;sync()};
 function draw(){if(!W||!H)return;ctx.clearRect(0,0,W,H);const projected=(active.size?lev.filter(l=>active.has(l.level)):lev).flatMap(l=>l.lines.flatMap(p=>p.points)).concat(by('southOverlay').checked?[aditResearch.south.start,aditResearch.south.extent]:[]).concat(by('riseOverlay').checked?[hypotheticalRise.from,hypotheticalRise.to]:[]).concat(by('newSouth').checked?research.south1919.concat(research.southReportedTail,research.south587,research.side587,[research.riseBase,research.riseTopIllustrative]):[]).concat(by('fortnerExtension').checked?[fortnerStart,fortnerEnd]:[]).concat(by('new11').checked?research.no11route:[]).concat(by('ventShow').checked?vent.route.concat(vent.branch,vent.rises.flatMap(r=>[r.top,r.section_end])):[]).concat(by('extraVentShow').checked?Object.values(extraVent).filter(s=>!active.size||active.has(s.level)).flatMap(s=>s.up?[research.riseBase,research.riseTopIllustrative]:[[s.marker[0],s.sectionNorth,s.marker[2]],[s.marker[0],s.sectionEndNorth,s.sectionEndZ]]):[]).concat(stopeGroups().flatMap(g=>by('stopeVolume').checked?stopeShell(g).flat():g.illustrative_xyz_m)).map(p=>project(p));const extentX=Math.max(...projected.map(p=>Math.abs(p[0]-W/2)))/scale,extentY=Math.max(...projected.map(p=>Math.abs(p[1]-H/2-20)))/scale;scale=Math.min((W-80)/(2*extentX),(H-140)/(2*extentY))*zoom;scale=Math.max(.1,scale);
 if(by('grid').checked){const z=-180;for(let e=-150;e<=100;e+=50)line([[e,-150,z],[e,250,z]],'#28363c',1);for(let n=-150;n<=250;n+=50)line([[-150,n,z],[100,n,z]],'#28363c',1);line([[0,-150,z],[0,250,z]],'#526166',1);line([[-150,0,z],[100,0,z]],'#526166',1)}
-drawStopes();
+drawStopes();recordedStudyDraw();
 if(by('stopeShow').checked)for(const item of stopeData.level910_plan_footprints){
  if(active.has(item.level)&&(!stopePick.value||stopePick.value===item.id)){stopePoly(item.points,null,'#66d9e7',[5,4]);if(by('labels').checked)label(item.points[Math.floor(item.points.length/2)],item.label,'#86e9ed',6,-10)}
 }
