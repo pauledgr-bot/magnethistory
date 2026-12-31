@@ -40,6 +40,8 @@ main{max-width:1220px;margin:auto;padding:35px 30px 65px}h2{font-size:clamp(29px
 @media(max-width:900px){.charts{grid-template-columns:1fr}.chart{padding:20px}.axis,.barrow{grid-template-columns:120px minmax(0,1fr) 85px}.findings{grid-template-columns:1fr;gap:12px}}
 @media(max-width:560px){main{padding:24px 16px 45px}.hero{padding:36px 6vw 32px}nav{padding:17px 6vw}.brand{font-size:25px}.back{font-size:11px}.highlight{padding:19px 16px;gap:15px}.number{font-size:31px}.stat-label{font-size:12px}.visual{padding:12px}.chart{padding:16px 8px}.axis,.barrow{grid-template-columns:92px minmax(0,1fr) 62px}.barrow .period,.val{font-size:11px}.chart h3{font-size:25px}.controls button{flex:1 1 auto}.detail{grid-template-columns:1fr;padding:16px}.detail h3{font-size:23px}.detail .metrics{gap:12px}.detail strong{font-size:15px}footer{flex-direction:column}}
 @media(prefers-reduced-motion:no-preference){.fill{transition:width .24s ease}}@media print{nav,.controls{display:none}.chart,.highlight,.detail{break-inside:avoid}body{print-color-adjust:exact}}
+
+.production-comparison{background:var(--cream);border-left:3px solid #8c4c2e;padding:clamp(16px,3vw,24px);margin:24px 0 32px}.production-comparison h3{font:normal clamp(22px,2.65vw,28px)/1.2 'DM Serif Display',Georgia,serif;margin:0 0 12px;color:var(--pine)}.production-comparison p,.production-comparison dd{font-size:14px;line-height:1.65;margin:0 0 12px}.production-comparison dl{margin:0 0 12px}.production-comparison dl>div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--rule)}.production-comparison dt{font-weight:700;font-size:14px;color:var(--pine)}.production-comparison dd{margin:0}.production-comparison .comparison-sources{font-size:12px;line-height:1.65;color:#4e5a51;margin:0}@media(max-width:480px){.production-comparison dl>div{grid-template-columns:1fr;gap:3px}}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "8e43f121ccc64841bd85e1bc9dca3094"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -53,6 +55,16 @@ main{max-width:1220px;margin:auto;padding:35px 30px 65px}h2{font-size:clamp(29px
 <div><div class="number">226,222 <small>kg</small></div><div class="stat-label">Silver · published lifetime total</div></div>
 <div><div class="number">37,993 <small>t</small></div><div class="stat-label">Lead · published lifetime total</div></div>
 <p class="note">As printed in Preston (2015), Appendix 1, p. 192. The period rows do not fully reconcile with these totals; see the source note below. These are distinct from the historical estimates already quoted on the mine significance page.</p>
+</section>
+<section class="production-comparison" aria-labelledby="production-comparison-heading">
+  <h3 id="production-comparison-heading">Reconciling the historical production figures</h3>
+  <p>Different published estimates and historical units need to be distinguished. One troy ounce is 31.1034768 grams; one imperial long ton is 1.0160469 metric tonnes. If the historical “tons” are interpreted as imperial long tons (consistent with the figures below), the comparison is:</p>
+  <dl>
+    <div><dt>Silver</dt><dd>Cottle (1953): <strong>7,979,616 troy ounces</strong> (≈248,194 kg). Preston (2015): <strong>226,222 kg</strong> (≈7,273,206 troy ounces). The difference is about 21,972 kg; the discrepancy is not explained by unit conversion.</dd></div>
+    <div><dt>Lead</dt><dd>Cottle: 37,395 historical tons (≈37,995 metric tonnes). Preston: 37,993 metric tonnes. The two published totals differ by only about two metric tonnes after conversion.</dd></div>
+    <div><dt>Ore</dt><dd>Cottle: approximately 620,000 historical tons (≈630,000 metric tonnes). A 1996 exploration report also quotes approximately 630,000 metric tonnes, citing Cottle. Preston’s Appendix 1 does not give a comparable ore total.</dd></div>
+  </dl>
+  <p class="comparison-sources">Sources: Cottle (1953), as cited in <a href="https://www.mrt.tas.gov.au/mrtdoc/dominfo/download/ASR2013_02/AS32013_02.pdf#page=23">McConnell &amp; Haygarth (2013), p. 17</a>; <a href="https://mininghistory.asn.au/wp-content/uploads/12.-Preston.-Vol-13-min.pdf#page=17">Preston (2015), Appendix 1, p. 192</a>; <a href="https://www.mrt.tas.gov.au/mrtdoc/tasxplor/download/96_3815/96-3815.pdf#page=9">1996 exploration report, section 3</a>. The long-ton interpretation is an inference; the original published figures are retained, and the cause of the silver discrepancy remains unresolved.</p>
 </section>
 <h2>Production through the years</h2>
 <section class="visual" aria-label="Interactive production charts">
