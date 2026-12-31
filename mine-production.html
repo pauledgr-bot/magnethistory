@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Magnet History Google Analytics 4 (public website only) -->
+<script>
+(function(){
+  if(!/^(www\.)?magnethistory\.com\.au$/i.test(location.hostname)) return;
+  window.dataLayer=window.dataLayer||[];
+  window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};
+  var s=document.createElement('script');
+  s.async=true; s.src='https://www.googletagmanager.com/gtag/js?id=G-Z7DW89R720';
+  document.head.appendChild(s);
+  window.gtag('js',new Date());
+  window.gtag('config','G-Z7DW89R720',{allow_google_signals:false,allow_ad_personalization_signals:false});
+  window.magnetTrack=function(name,params){try{window.gtag('event',name,params||{});}catch(e){}};
+})();
+</script>
+<!-- End Magnet History Google Analytics 4 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Magnet Mine — Silver and Lead Production</title>
+<meta name="description" content="Interactive comparison of silver and lead production at Magnet Mine, Tasmania, 1896–1940, with original production totals and calculation notes.">
+<link rel="canonical" href="https://magnethistory.com.au/mine-production.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Silver and lead production at Magnet Mine">
+<meta property="og:url" content="https://magnethistory.com.au/mine-production.html">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap');
+:root{--ink:#19201d;--pine:#243a31;--moss:#66795a;--copper:#b86e42;--cream:#eee8d9;--paper:#f7f3e9;--rule:#d5cdb9;--dim:#4e5a51}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Manrope,Arial,sans-serif;line-height:1.6}
+a{color:var(--pine);text-underline-offset:4px}button,input{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--copper);outline-offset:3px}
+.topline{height:8px;background:linear-gradient(90deg,var(--pine),var(--copper),var(--pine))}
+nav{display:flex;justify-content:space-between;align-items:center;padding:23px 5.5vw;border-bottom:1px solid var(--rule);gap:12px}.brand{font:29px 'DM Serif Display',Georgia,serif;text-decoration:none}.back{color:#8c4c2e;font-size:13px;font-weight:700;text-decoration:none}
+.hero{background:var(--cream);padding:54px max(5vw,calc((100vw - 1160px)/2)) 47px;border-bottom:1px solid var(--rule)}.label{font:500 11px 'DM Mono',monospace;letter-spacing:.13em;text-transform:uppercase;color:#8c4c2e}
+h1,h2,h3{font-family:'DM Serif Display',Georgia,serif;font-weight:400;line-height:1.12}h1{font-size:clamp(42px,6.2vw,76px);letter-spacing:-.045em;margin:14px 0;max-width:950px}.subtitle{font:italic clamp(19px,2.25vw,24px)/1.45 'DM Serif Display',Georgia,serif;color:#475c4a;margin:0;max-width:790px}
+main{max-width:1220px;margin:auto;padding:35px 30px 65px}h2{font-size:clamp(29px,3.7vw,40px);margin:32px 0 12px}h3{margin:0;font-size:28px}p{margin:0 0 16px}.lead{font-size:17px;max-width:900px}
+.highlight{background:var(--pine);color:var(--paper);display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:26px 32px;margin:24px 0 32px}.number{font:normal clamp(34px,5vw,57px)/1 'DM Serif Display',Georgia,serif;color:#efd8b6;letter-spacing:-.025em}.number small{font-size:.55em}.stat-label{font-size:14px;margin-top:9px}.highlight .note{grid-column:1/-1;margin:0;border-top:1px solid #ffffff30;padding-top:12px;font-size:13px;color:#dfdbce}
+.visual{background:#eee8d9;border:1px solid var(--rule);padding:24px;margin:16px 0 24px}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 14px}.controls button{border:1px solid #a9aa99;background:transparent;color:var(--pine);font-size:13px;font-weight:700;padding:9px 13px;min-height:42px}.controls button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--paper)}.methodline{font-size:13px;color:var(--dim);margin-bottom:17px;max-width:940px}.charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.chart{background:var(--paper);border-top:3px solid var(--pine);padding:20px 16px 16px;min-width:0}.chart.leadchart{border-color:#8c4c2e}.chart-unit{font-size:12px;color:var(--dim);margin:3px 0 15px}.axis{display:grid;grid-template-columns:108px minmax(0,1fr) 77px;align-items:end;font-size:10px;color:#526053;margin:0 0 5px}.ticks{display:flex;justify-content:space-between;white-space:nowrap;font-variant-numeric:tabular-nums}.rows{display:grid;gap:3px}.barrow{width:100%;border:1px solid transparent;background:none;text-align:left;display:grid;grid-template-columns:108px minmax(0,1fr) 77px;align-items:center;min-height:47px;padding:4px 0;color:var(--ink);gap:0}.barrow:hover,.barrow.selected{background:#eae3d3;border-color:#cfc4ab}.barrow .period{font-size:12px;font-weight:600;line-height:1.2;padding:0 6px 0 3px}.barrow .track{height:23px;background:repeating-linear-gradient(to right,transparent 0,transparent calc(25% - 1px),#d5cdb9 calc(25% - 1px),#d5cdb9 25%),#e5ded0;border-left:1px solid #aaab99;display:flex;align-items:center}.fill{height:100%;background:#667b72;min-width:0}.leadchart .fill{background:#9b5e3e}.barrow.uncertain .fill{background:repeating-linear-gradient(135deg,#9b5e3e 0,#9b5e3e 5px,#d8b594 5px,#d8b594 9px)}.barrow.missing .track{background:transparent;border-left-color:transparent;color:#697266;font-size:12px;padding-left:5px}.val{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;font-weight:700;padding-right:5px}.group-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#6b705f;border-top:1px solid var(--rule);padding:13px 3px 2px;margin-top:4px}.group-label:first-child{border:0;padding-top:0;margin-top:0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:15px 0 7px;font-size:12px;color:var(--dim)}.legend span{display:flex;gap:7px;align-items:center}.swatch{width:17px;height:11px;display:inline-block;background:repeating-linear-gradient(135deg,#9b5e3e 0,#9b5e3e 4px,#d8b594 4px,#d8b594 7px)}.detail{margin-top:14px;background:var(--pine);color:var(--paper);padding:18px 20px;display:grid;grid-template-columns:1fr 1.5fr;gap:8px 24px}.detail h3{font-size:25px;color:#efd8b6}.detail p{font-size:13px;margin:3px 0;color:#e6e0d3}.detail .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}.detail strong{font-size:17px;display:block;color:#fff}.detail .caption{font-size:11px;color:#dfdbce;display:block}.detail .detail-note{grid-column:1/-1;border-top:1px solid #ffffff30;padding-top:8px;margin-top:5px}.fine{font-size:12px;color:var(--dim);margin:11px 0 0}.findings{display:grid;grid-template-columns:1.05fr .95fr;gap:30px;align-items:start;margin-top:30px}.findings h2{margin-top:0}.discrepancy{border-left:3px solid #8c4c2e;background:#eee8d9;padding:18px 21px}.discrepancy h3{font-size:22px;margin-bottom:8px}.discrepancy p{font-size:14px;margin-bottom:10px}.discrepancy p:last-child{margin-bottom:0}details{margin:20px 0;border-block:1px solid var(--rule);padding:13px 0}summary{font-weight:700;color:var(--pine);cursor:pointer;padding:5px 0}.scroll{overflow:auto;margin:14px 0}table{width:100%;border-collapse:collapse;min-width:660px;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:10px 9px;border-bottom:1px solid var(--rule);text-align:right;vertical-align:top}th:first-child,td:first-child{text-align:left}thead th{font-size:11px;text-transform:uppercase;color:var(--dim)}tbody th{font-weight:600}tfoot th,tfoot td{font-weight:700;background:var(--cream)}.source{border-top:1px solid var(--rule);margin-top:36px;padding-top:18px;font-size:13px;color:var(--dim)}.source h2{margin:0 0 8px;font-size:27px}footer{padding:25px 5.5vw;background:var(--ink);color:#cfc7b6;display:flex;justify-content:space-between;gap:12px;font:11px 'DM Mono',monospace;letter-spacing:.06em}
+@media(max-width:900px){.charts{grid-template-columns:1fr}.chart{padding:20px}.axis,.barrow{grid-template-columns:120px minmax(0,1fr) 85px}.findings{grid-template-columns:1fr;gap:12px}}
+@media(max-width:560px){main{padding:24px 16px 45px}.hero{padding:36px 6vw 32px}nav{padding:17px 6vw}.brand{font-size:25px}.back{font-size:11px}.highlight{padding:19px 16px;gap:15px}.number{font-size:31px}.stat-label{font-size:12px}.visual{padding:12px}.chart{padding:16px 8px}.axis,.barrow{grid-template-columns:92px minmax(0,1fr) 62px}.barrow .period,.val{font-size:11px}.chart h3{font-size:25px}.controls button{flex:1 1 auto}.detail{grid-template-columns:1fr;padding:16px}.detail h3{font-size:23px}.detail .metrics{gap:12px}.detail strong{font-size:15px}footer{flex-direction:column}}
+@media(prefers-reduced-motion:no-preference){.fill{transition:width .24s ease}}@media print{nav,.controls{display:none}.chart,.highlight,.detail{break-inside:avoid}body{print-color-adjust:exact}}
+</style>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "8e43f121ccc64841bd85e1bc9dca3094"}'></script><!-- End Cloudflare Web Analytics -->
+</head>
+<body>
+<div class="topline"></div>
+<nav aria-label="Main navigation"><a class="brand" href="https://magnethistory.com.au/">Magnet</a><a class="back" href="https://magnethistory.com.au/mine-significance.html">← Mine significance</a></nav>
+<header class="hero"><div class="label">Mining history · Tasmania</div><h1>Silver and lead production at Magnet</h1><p class="subtitle">Recorded output from 1896 to 1940, across three successive operating groups.</p></header>
+<main>
+<p class="lead">The published production summary allows us to compare the mine’s output across different periods of its working life. Annual rates help account for unequal reporting periods, while the original totals show the quantities recorded.</p>
+<section class="highlight" aria-label="Published lifetime totals">
+<div><div class="number">226,222 <small>kg</small></div><div class="stat-label">Silver · published lifetime total</div></div>
+<div><div class="number">37,993 <small>t</small></div><div class="stat-label">Lead · published lifetime total</div></div>
+<p class="note">As printed in Preston (2015), Appendix 1, p. 192. The period rows do not fully reconcile with these totals; see the source note below. These are distinct from the historical estimates already quoted on the mine significance page.</p>
+</section>
+<h2>Production through the years</h2>
+<section class="visual" aria-label="Interactive production charts">
+<div class="controls" role="group" aria-label="Choose comparison method">
+<button type="button" data-mode="annual" aria-pressed="true">Calculated annual rate</button>
+<button type="button" data-mode="published" aria-pressed="false">Published rates</button>
+<button type="button" data-mode="total" aria-pressed="false">Period totals</button>
+</div>
+<p class="methodline" id="methodline"></p>
+<div class="charts">
+<section class="chart" aria-labelledby="silver-heading"><h3 id="silver-heading">Silver</h3><p class="chart-unit" id="silver-unit"></p><div class="axis" aria-hidden="true"><span>Reporting period</span><div class="ticks" id="silver-ticks"></div><span></span></div><div class="rows" id="silver-rows"></div></section>
+<section class="chart leadchart" aria-labelledby="lead-heading"><h3 id="lead-heading">Lead</h3><p class="chart-unit" id="lead-unit"></p><div class="axis" aria-hidden="true"><span>Reporting period</span><div class="ticks" id="lead-ticks"></div><span></span></div><div class="rows" id="lead-rows"></div></section>
+</div>
+<div class="legend"><span><i class="swatch" aria-hidden="true"></i> ? Source flags the 1901–09 lead average as uncertain.</span><span>* Annualised from published monthly average</span><span>— No published rate</span></div>
+<section class="detail" id="detail" aria-live="polite" aria-atomic="true"></section>
+<p class="fine">Select any bar to compare its underlying figures. Periods are shown as categories, not a continuous time axis. Unreported gaps are not treated as zero production. Different scales are used for each metal.</p>
+</section>
+<div class="findings">
+<section><h2>What the figures show</h2><p>Among the broad periods listed, the highest calculated annual rates for both metals occur during February 1901–August 1909, although the source flags that period’s lead average as uncertain.</p><p>Silver output per year was higher in 1938–40 than in either of the preceding syndicate periods shown. Lead output, however, did not recover to the levels of Magnet SM Co.’s earlier operations.</p></section>
+<aside class="discrepancy"><h3>A note on the original figures</h3><p>Adding the five broad Magnet SM Co. rows gives <strong>219,261.5 kg of silver and 35,138 t of lead</strong>, rather than its printed subtotal of 207,404 kg and 35,541 t.</p><p>The reason cannot be resolved from Appendix 1 alone. The printed lifetime totals are therefore retained as published, not presented as independently reconciled totals.</p></aside>
+</div>
+<details id="audit"><summary>View original figures and calculation notes</summary>
+<p class="fine">The table below transcribes the eight broad, non-overlapping reporting periods. The annual rate is calculated from the month-to-month interval, without adding an extra closing month: total × 12 ÷ elapsed months. Exact days and actual operating months are not supplied.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Company / period</th><th scope="col">Elapsed months</th><th scope="col">Silver kg</th><th scope="col">Lead t</th><th scope="col">Silver kg/yr calculated</th><th scope="col">Lead t/yr calculated</th><th scope="col">Silver kg/yr published*</th><th scope="col">Lead t/yr published*</th></tr></thead><tbody id="audit-body"></tbody><tfoot><tr><th scope="row">Sum of displayed period rows (not verified lifetime output)</th><td>—</td><td>238,080.4</td><td>37,591</td><td colspan="4">Not additive</td></tr><tr><th scope="row">Printed lifetime total</th><td>—</td><td>226,222</td><td>37,993</td><td colspan="4">As published</td></tr></tfoot></table></div>
+<p class="fine">* Published annual averages are reproduced as printed for 1901–35; for August 1938–March 1940 the printed monthly rates of 521.2 kg silver and 30 t lead are multiplied by 12 (6,254.4 kg/year and 360 t/year). These are annualised rates, not actual full-year production. The printed rates sometimes differ from the elapsed-month method; for example, 1932–35 is reported at 2,552 kg/year but calculates to approximately 2,783 kg/year over 33 elapsed months. The final period's printed monthly rates are consistent with approximately 20 months, rather than the 19-month elapsed interval.</p>
+<p class="fine">Eight short periods listed within February 1901–August 1909 and August 1909–August 1917 are excluded to avoid double-counting: February–August 1902, August 1902–February 1903, February–August 1903, February–August 1904, August 1904–February 1905, August 1914–August 1915, August 1915–August 1916 and August 1916–August 1917. The printed company subtotal plus the later three rows yields 226,222.9 kg silver and 37,994 t lead, close to but not exactly the printed lifetime totals. No adjustment has been invented.</p>
+</details>
+<section class="source"><h2>Source</h2><p>Keith Preston (2015), <em>The Magnet Mine 1894–1940: ‘careful management – constant production’</em>, <em>Journal of Australasian Mining History</em>, vol. 13, Appendix 1: Production Summary, p. 192. <a href="https://mininghistory.asn.au/wp-content/uploads/12.-Preston.-Vol-13-min.pdf#page=17">Read the original article</a>. All period quantities and original averages are transcribed from the supplied image of the appendix.</p></section>
+</main>
+<footer><span>MAGNET — A TASMANIAN HISTORY</span><span>RESEARCH PROJECT · 2026</span></footer>
+<script>
+'use strict';
+const rows=[
+{g:0,period:'Aug 1896 – Feb 1901',short:'Aug 1896–Feb 1901',start:[1896,8],end:[1901,2],silver:6630.5,lead:603,pub:null},
+{g:0,period:'Feb 1901 – Aug 1909',short:'Feb 1901–Aug 1909',start:[1901,2],end:[1909,8],silver:81237,lead:13279,pub:[9752,1594],uncertain:true},
+{g:0,period:'Aug 1909 – Aug 1917',short:'Aug 1909–Aug 1917',start:[1909,8],end:[1917,8],silver:64130,lead:9240,pub:[8016,1155]},
+{g:0,period:'Aug 1917 – Aug 1922',short:'Aug 1917–Aug 1922',start:[1917,8],end:[1922,8],silver:15940,lead:3231,pub:[3188,646]},
+{g:0,period:'Aug 1922 – Jun 1932',short:'Aug 1922–Jun 1932',start:[1922,8],end:[1932,6],silver:51324,lead:8785,pub:[5131,879]},
+{g:1,period:'Jun 1932 – Mar 1935',short:'Jun 1932–Mar 1935',start:[1932,6],end:[1935,3],silver:7654.5,lead:1707,pub:[2552,569]},
+{g:1,period:'Nov 1935 – Oct 1936',short:'Nov 1935–Oct 1936',start:[1935,11],end:[1936,10],silver:739.4,lead:144,pub:null},
+{g:2,period:'Aug 1938 – Mar 1940',short:'Aug 1938–Mar 1940',start:[1938,8],end:[1940,3],silver:10425,lead:602,pub:[521.2*12,30*12],monthly:true}
+];
+const groups=['Magnet SM Co.','Magnet & New Magnet Prospecting Syndicates','Magnet S-L Mines'];
+const groupShort=['Magnet SM Co.','Magnet & New Magnet syndicates','Magnet S-L Mines'];
+const fmt=(n,d=1)=>n.toLocaleString('en-AU',{maximumFractionDigits:d});
+const months=r=>(r.end[0]-r.start[0])*12+r.end[1]-r.start[1];
+const rate=(r,k)=>r[k]*12/months(r);
+const published=(r,k)=>r.pub?r.pub[k==='silver'?0:1]:null;
+const modes={
+annual:'Estimated annual rate calculated consistently from each period’s recorded quantity and elapsed calendar months. Not an actual calendar-year series. Rounded to the nearest whole unit in the bars.',
+published:'Annual averages quoted in the Appendix. The final period uses the printed monthly averages × 12; two periods have no published average.',
+total:'Original recorded quantity for each reporting period; periods vary in length. Compare with care. These bars are not a reconciled lifetime total.'
+};
+let mode='annual',selected=1;
+const val=(r,k)=>mode==='annual'?rate(r,k):mode==='published'?published(r,k):r[k];
+const maxFor=k=>mode==='total'?(k==='silver'?100000:16000):(k==='silver'?10000:2000);
+const unitFor=k=>(k==='silver'?'kg':'t')+(mode==='total'?'':'/year');
+function selectRow(i){selected=i;document.querySelectorAll('.barrow').forEach(b=>{const yes=+b.dataset.index===i;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes))});renderDetail()}
+function renderChart(k){
+ const max=maxFor(k),unit=unitFor(k),container=document.getElementById(k+'-rows');
+ document.getElementById(k+'-unit').textContent=mode==='total'? (k==='silver'?'Kilograms':'Tonnes')+' per reporting period':(k==='silver'?'Kilograms':'Tonnes')+' per year';
+ document.getElementById(k+'-ticks').innerHTML=[0,1,2,3,4].map(x=>'<span>'+fmt(max*x/4,0)+'</span>').join('');
+ container.replaceChildren();let last=-1;
+ rows.forEach((r,i)=>{
+  if(r.g!==last){const h=document.createElement('div');h.className='group-label';h.textContent=groupShort[r.g];container.append(h);last=r.g}
+  const v=val(r,k),q=k==='lead'&&r.uncertain,b=document.createElement('button'),u=mode==='published'&&r.monthly;
+  b.type='button';b.className='barrow'+(q?' uncertain':'')+(v===null?' missing':'')+(i===selected?' selected':'');b.dataset.index=i;b.setAttribute('aria-pressed',String(i===selected));
+  const label=v===null?'No published rate':fmt(v,mode==='annual'?0:1)+' '+unit+(q?' (source flags lead average as uncertain)':'')+(u?' (annualised from monthly rate)':'');
+  b.setAttribute('aria-label',r.period+', '+k+': '+label);b.title=r.period+' · '+label;
+  b.innerHTML='<span class="period">'+r.short.replace('–','–<wbr>')+'</span><span class="track" aria-hidden="true">'+(v===null?'—':'<span class="fill" style="width:'+v/max*100+'%"></span>')+'</span><span class="val">'+(v===null?'—':fmt(v,mode==='annual'?0:1)+(q?' ?':'')+(u?' *':''))+'</span>';
+  b.addEventListener('click',()=>selectRow(i));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')selectRow(i)});container.appendChild(b);
+ })
+}
+function renderDetail(){
+ const r=rows[selected],label=mode==='annual'?'Calculated annual rate':mode==='published'?'Published rate'+(r.monthly?' (annualised)':''):'Recorded period total';
+ const show=k=>{const v=val(r,k);return v===null?'Not published':fmt(v,mode==='annual'?1:1)+' '+unitFor(k)+(k==='lead'&&r.uncertain?' ?':'')};
+ document.getElementById('detail').innerHTML='<div><h3>'+r.period+'</h3><p>'+groups[r.g]+' · '+months(r)+' elapsed months</p><p>Recorded total: '+fmt(r.silver)+' kg Ag · '+fmt(r.lead)+' t Pb</p></div><div class="metrics"><div><span class="caption">Silver · '+label+'</span><strong>'+show('silver')+'</strong></div><div><span class="caption">Lead · '+label+'</span><strong>'+show('lead')+'</strong></div></div><p class="detail-note">'+(r.uncertain?'The source places a question mark against the published lead average. ':'')+(r.monthly?'Source monthly averages: 521.2 kg silver and 30 t lead; annualised by multiplying by 12. ':r.pub?'Printed annual averages: '+fmt(r.pub[0])+' kg silver and '+fmt(r.pub[1])+' t lead'+(r.uncertain?'?':'')+'. ':'The appendix gives no annual average for this period. ')+'Calculated rates: '+fmt(rate(r,'silver'))+' kg/year silver and '+fmt(rate(r,'lead'))+' t/year lead.</p>';
+}
+function render(){document.getElementById('methodline').textContent=modes[mode];renderChart('silver');renderChart('lead');renderDetail();document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode;render()}));
+document.getElementById('audit-body').innerHTML=rows.map(r=>'<tr><th scope="row">'+r.period+'<br><span style="font-size:11px;font-weight:400">'+groups[r.g]+'</span></th><td>'+months(r)+'</td><td>'+fmt(r.silver)+'</td><td>'+fmt(r.lead)+'</td><td>'+fmt(rate(r,'silver'))+'</td><td>'+fmt(rate(r,'lead'))+(r.uncertain?' ?':'')+'</td><td>'+(r.pub?fmt(r.pub[0])+(r.monthly?' *':''):'—')+'</td><td>'+(r.pub?fmt(r.pub[1])+(r.uncertain?' ?':'')+(r.monthly?' *':''):'—')+'</td></tr>').join('');
+render();
+</script>
+</body>
+</html>
