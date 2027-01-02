@@ -26,6 +26,61 @@ body.viewer-expanded{overflow:hidden}
 </script>
 <!-- End Magnet History Google Analytics 4 -->
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "8e43f121ccc64841bd85e1bc9dca3094"}'></script><!-- End Cloudflare Web Analytics -->
+
+<!-- Search metadata — public historical research project -->
+<meta name="author" content="Paul Ledger">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://magnethistory.com.au/#website",
+      "url": "https://magnethistory.com.au/",
+      "name": "Magnet History",
+      "inLanguage": "en-AU",
+      "creator": {
+        "@id": "https://magnethistory.com.au/#paul-ledger"
+      },
+      "about": {
+        "@id": "https://magnethistory.com.au/#magnet-tasmania"
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://magnethistory.com.au/#paul-ledger",
+      "name": "Paul Ledger"
+    },
+    {
+      "@type": "Place",
+      "@id": "https://magnethistory.com.au/#magnet-tasmania",
+      "name": "Magnet, Tasmania",
+      "address": {
+        "@type": "PostalAddress",
+        "addressRegion": "Tasmania",
+        "addressCountry": "AU"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://magnethistory.com.au/mine-ropeway.html#webpage",
+      "url": "https://magnethistory.com.au/mine-ropeway.html",
+      "name": "Magnet Engineering · No. 4 Adit bin & ropeway",
+      "description": "Explore the No. 4 Adit bin, aerial ropeway, timber trestles, Pelton wheel and winding machinery reconstructed from Magnet Mine engineering drawing 0040_044.",
+      "isPartOf": {
+        "@id": "https://magnethistory.com.au/#website"
+      },
+      "inLanguage": "en-AU",
+      "creator": {
+        "@id": "https://magnethistory.com.au/#paul-ledger"
+      },
+      "about": {
+        "@id": "https://magnethistory.com.au/#magnet-tasmania"
+      }
+    }
+  ]
+}
+</script>
 </head><body><header><div><p class="eyebrow">Magnet Mine · Engineering reconstructions</p><h1>No. 4 Adit bin &amp; ropeway</h1><p class="sub">Tailings dump to No. 4 Adit · Engineering drawing 0040_044</p></div><a class="private" href="engineering.html" style="color:inherit;text-decoration:none">← Engineering collection</a></header>
 <main><section class="viewer" id="viewer"><div class="stage"><canvas id="view" tabindex="0" aria-label="3D ropeway; drag to orbit, shift drag to pan, scroll to zoom"></canvas><img id="fallback" class="fallback" alt="Blender render of selected view" hidden><div class="hint" id="hint">Drag to rotate · scroll or +/− to zoom · shift-drag to pan</div><div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="home" aria-label="Reset selected view">↺</button><button id="full" aria-label="Enter full screen" title="Full screen" aria-pressed="false">⛶</button></div><div class="dimensions" id="dim" hidden></div><p id="viewName" class="view-name">Full ropeway · section reconstruction</p></div>
 <div class="toolbar" aria-label="Select an installation"><button data-view="overview" aria-pressed="true">Full ropeway</button><button data-view="bin" aria-pressed="false">No. 4 bin</button><button data-view="drive" aria-pressed="false">Pelton &amp; drum</button><button data-view="trestle1" aria-pressed="false">Trestle 1</button><button data-view="trestle2" aria-pressed="false">Trestle 2</button><button data-view="terminal" aria-pressed="false">Lower terminal</button></div><div class="transport"><button id="play">▶ Play</button><input type="range" min="0" max="1000" value="0" id="time" aria-label="Animation progress"><span id="phase">Ready</span></div><p class="explain">Illustrative, time-compressed transport cycle. The actual operating speeds and sequence remain unverified.</p></section>
